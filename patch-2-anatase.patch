@@ -36892,26 +36892,25 @@ index a2b8f70336160f724327195b4f44863dee3422d4..ca8dbb35dc41bd6f83b9a644c955f6c2
 
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Antheas Kapenekakis <lkml@antheas.dev>
-Date: Fri, 5 Sep 2025 12:54:46 +0200
+Date: Sun, 29 Nov 2026 13:05:03 +0100
 Subject: disable custom brightness curve for now
 
-Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
 ---
- drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_backlight.c | 2 ++
+ drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c | 2 ++
  1 file changed, 2 insertions(+)
 
-diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_backlight.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_backlight.c
-index 703d0617df6d47cbaace19955a640ffade029bc3..d7bfe869d102d2e753d40869642d34634453838a 100644
---- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_backlight.c
-+++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_backlight.c
-@@ -190,6 +190,8 @@ void convert_custom_brightness(const struct amdgpu_dm_backlight_caps *caps,
- 	u8 lower_signal, upper_signal, upper_lum, lower_lum, lum;
- 	int left, right;
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
+index 75b329cf43f0d693b1cd241c4936d75830fa6e56..26334e43cad0f9a0dac196920c0aa57da5cdf796 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
+@@ -3181,6 +3181,8 @@ static int __init amdgpu_init(void)
+ {
+ 	int r;
  
-+	return;
++	amdgpu_dc_debug_mask |= DC_DISABLE_CUSTOM_BRIGHTNESS_CURVE;
 +
- 	if (amdgpu_dc_debug_mask & DC_DISABLE_CUSTOM_BRIGHTNESS_CURVE)
- 		return;
+ 	/* Train lockdep on correct lock ordering */
+ 	amdgpu_lockdep_init();
  
 -- 
 2.56.0
@@ -37133,10 +37132,10 @@ Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
  11 files changed, 55 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
-index 75b329cf43f0d693b1cd241c4936d75830fa6e56..3e1c891a93039c2a5fb574151a2a1ce7d2a9a8ec 100644
+index 26334e43cad0f9a0dac196920c0aa57da5cdf796..bd3badd3a449b0e3fc161d65d1329ab6ba746c94 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
-@@ -3197,7 +3197,6 @@ static int __init amdgpu_init(void)
+@@ -3199,7 +3199,6 @@ static int __init amdgpu_init(void)
  		goto error_fini_sync;
  
  	if (amdgpu_pp_feature_mask & PP_OVERDRIVE_MASK) {

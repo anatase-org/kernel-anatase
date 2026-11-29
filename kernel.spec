@@ -172,13 +172,13 @@ Summary: The Linux kernel
 %define specrpmversion 7.3.4
 %define specversion 7.3.4
 %define patchversion 7.3
-%define pkgrelease an12
+%define pkgrelease an13
 %define kversion 7
 %define tarfile_release 7.3.4
 # This is needed to do merge window version magic
 %define patchlevel 3
 # This allows pkg_release to have configurable %%{?dist} tag
-%define specrelease an12%{?buildid}%{?dist}
+%define specrelease an13%{?buildid}%{?dist}
 # This defines the kabi tarball version
 %define kabiversion 7.3.4
 
@@ -4946,7 +4946,7 @@ fi\
 #
 #
 %changelog
-* Tue Nov 24 2026 Antheas Kapenekakis <lkml@antheas.dev> [7.3.4-an12]
+* Sun Nov 29 2026 Antheas Kapenekakis <lkml@antheas.dev> [7.3.4-an13]
 - PCI: Disable GPP7 wakeup by default on ADVAN X-PLAY (Antheas Kapenekakis)
 - update nvidia (Antheas Kapenekakis)
 - platform/x86/amd: dptc: Match all ONEXPLAYER F1 EVA variants (Antheas Kapenekakis)
