@@ -74050,86 +74050,180 @@ index 8b8acf98fdfe20ae05ad000ced667cc497d1bdb9..53475f8a3ff1668fd8b1bc7a6bc7ea2d
 
 
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: Antheas Kapenekakis <lkml@antheas.dev>
-Date: Tue, 1 Dec 2026 13:59:05 +0100
-Subject: rollback CACP for now
+From: Ray Wu <ray.wu@amd.com>
+Date: Tue, 10 Nov 2026 16:14:54 +0800
+Subject: drm/amd/display: Use panel luminance range for AUX backlight in power
+ module
 
+[Why & How]
+The power module always gets the default 1..270 nits range, so VESA
+AUX panels with DMUB aux_backlight_support are capped at 270 nits. For
+AUX backlight panels, pass the EDID derived aux_min/max_input_signal
+to the power module, and add KUnit cases for it.
+
+Tested-by: Dan Wheeler <daniel.wheeler@amd.com>
+Reviewed-by: Wayne Lin <Wayne.Lin@amd.com>
+Cc: ChiaHsuan Chung <chiahsuan.chung@amd.com>
+Signed-off-by: Ray Wu <ray.wu@amd.com>
+Signed-off-by: James Lin <pinglei.lin@amd.com>
+Signed-off-by: Alex Deucher <alexander.deucher@amd.com>
+(cherry picked from commit 5f45edc6936413a8b3be7dc0b73a5f06e822187b)
 ---
- .../drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c |  2 ++
- drivers/gpu/drm/amd/display/dc/dce/dmub_abm.c       | 11 +----------
- .../gpu/drm/amd/display/dc/hwss/dcn31/dcn31_hwseq.c | 13 ++++++-------
- 3 files changed, 9 insertions(+), 17 deletions(-)
+ .../gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c | 20 ++++-
+ .../gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.h |  3 +
+ .../display/amdgpu_dm/tests/amdgpu_dm_test.c  | 73 +++++++++++++++++++
+ 3 files changed, 93 insertions(+), 3 deletions(-)
 
-diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
-index 94c84602b1e4467c47302fb454952279d563b12c..8f30e731998a98503b961e506442385e337d6db7 100644
---- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
-+++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
-@@ -625,6 +625,8 @@ void amdgpu_dm_update_connector_after_detect(
- 		amdgpu_dm_update_connector_ext_caps(aconnector);
- 		amdgpu_dm_set_panel_type(aconnector);
- 		amdgpu_dm_update_cacp_caps(aconnector);
-+		/* Use the pre-CACP backlight path while CACP can limit brightness. */
-+		aconnector->dc_link->panel_config.cacp.cacp_supported = false;
+diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
+index c8cb41af89d73e3915216ce34172cc18b36b3d4e..be6dd9c08f61ad3fa0c415c850783c46e227ff86 100644
+--- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
++++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
+@@ -394,6 +394,22 @@ static void mmhub_read_system_context(struct amdgpu_device *adev, struct dc_phy_
  
- 		if (aconnector->hdmi_comp_auto) {
- 			if (sink->sink_signal != SIGNAL_TYPE_HDMI_FRL)
-diff --git a/drivers/gpu/drm/amd/display/dc/dce/dmub_abm.c b/drivers/gpu/drm/amd/display/dc/dce/dmub_abm.c
-index 2df6e82b794fa63c27872c9c473fa044944a6de2..64cb8d0cf0cd1549de4d842e5b5c6a87eeeb928e 100644
---- a/drivers/gpu/drm/amd/display/dc/dce/dmub_abm.c
-+++ b/drivers/gpu/drm/amd/display/dc/dce/dmub_abm.c
-@@ -56,8 +56,7 @@ static unsigned int abm_feature_support(struct abm *abm, unsigned int panel_inst
- 	if (i < edp_num) {
- 		if (edp_links[panel_inst]->panel_config.cacp.cacp_supported)
- 			ret = ABM_CACP_SUPPORT;
--		else if ((edp_links[panel_inst]->panel_type == PANEL_TYPE_LCD) ||
--				(edp_links[panel_inst]->panel_type == PANEL_TYPE_MINILED))
-+		else
- 			ret = ABM_LCD_SUPPORT;
- 	}
- 
-@@ -87,15 +86,7 @@ static enum dc_panel_type abm_get_paneltype(struct abm *abm, unsigned int panel_
- 
- static void dmub_abm_init_ex(struct abm *abm, uint32_t backlight, uint32_t user_level)
- {
--	unsigned int i = 0;
--	uint8_t panel_mask = 0;
--
- 	dmub_abm_init(abm, backlight, user_level);
--	for (i = 0; i < MAX_NUM_EDP; i++)
--		panel_mask |= (0x01 << i);
--
--	if (panel_mask)
--		dmub_cacp_enable_fractional_pwm(abm, panel_mask);
  }
  
- static unsigned int dmub_abm_get_current_backlight_ex(struct abm *abm)
-diff --git a/drivers/gpu/drm/amd/display/dc/hwss/dcn31/dcn31_hwseq.c b/drivers/gpu/drm/amd/display/dc/hwss/dcn31/dcn31_hwseq.c
-index 823ef06c64f546e11e564270d139b8779ea1696a..11da8121c7c71190fca6f4082b6be12bea182525 100644
---- a/drivers/gpu/drm/amd/display/dc/hwss/dcn31/dcn31_hwseq.c
-+++ b/drivers/gpu/drm/amd/display/dc/hwss/dcn31/dcn31_hwseq.c
-@@ -783,16 +783,15 @@ bool dcn31_set_backlight_level(struct pipe_ctx *pipe_ctx,
- 			panel_cntl->inst,
- 			panel_cntl->pwrseq_inst);
++STATIC_IFN_KUNIT void
++amdgpu_dm_fill_power_nits_range(const struct amdgpu_dm_backlight_caps *caps,
++				struct mod_power_init_params *init_data)
++{
++	init_data->use_nits_based_brightness = false;
++	init_data->panel_max_millinits = 0;
++	init_data->panel_min_millinits = 0;
++	if (caps->aux_support &&
++	    caps->aux_max_input_signal > caps->aux_min_input_signal) {
++		init_data->use_nits_based_brightness = true;
++		init_data->panel_max_millinits = caps->aux_max_input_signal * 1000;
++		init_data->panel_min_millinits = caps->aux_min_input_signal * 1000;
++	}
++}
++EXPORT_IF_KUNIT(amdgpu_dm_fill_power_nits_range);
++
+ static int amdgpu_dm_init_power_module(struct amdgpu_display_manager *dm)
+ {
+ 	struct mod_power_init_params init_data[MAX_NUM_EDP];
+@@ -418,9 +434,7 @@ static int amdgpu_dm_init_power_module(struct amdgpu_display_manager *dm)
+ 		init_data[i].def_varibright_level = 0;
+ 		init_data[i].abm_config_setting = 0;
+ 		init_data[i].num_backlight_levels = 101;
+-		init_data[i].use_nits_based_brightness = false;
+-		init_data[i].panel_max_millinits = 0;
+-		init_data[i].panel_min_millinits = 0;
++		amdgpu_dm_fill_power_nits_range(&dm->backlight_caps[i], &init_data[i]);
+ 		init_data[i].disable_fractional_pwm =
+ 			!(amdgpu_dc_feature_mask & DC_DISABLE_FRACTIONAL_PWM_MASK);
+ 		init_data[i].use_custom_backlight_caps = false;
+diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.h b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.h
+index 20095d28b2170639d381266491d131d6f9448769..15c6280786881b014e71be6331026ebabb0ff5f5 100644
+--- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.h
++++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.h
+@@ -1170,6 +1170,9 @@ struct __drm_planes_state *amdgpu_dm_get_next_zpos(struct drm_atomic_commit *sta
  
--	if (link && link->panel_type == PANEL_TYPE_OLED) {
-+	if (!link || !link->panel_config.cacp.cacp_supported) {
-+		if (backlight_level_params->control_type != BACKLIGHT_CONTROL_AMD_AUX)
-+			dmub_abm_set_backlight(dc, backlight_level_params, panel_cntl->inst);
-+	} else if (link->panel_type == PANEL_TYPE_OLED) {
- 		/* For OLED panel with AMD AUX, skip set backlight call */
- 		if (backlight_level_params->control_type == BACKLIGHT_CONTROL_VESA_AUX)
- 			dmub_cacp_set_backlight(dc, backlight_level_params, panel_cntl->inst);
--	} else if (link && link->panel_type == PANEL_TYPE_MINILED) {
--		/* For MiniLED panel we need to check if CACP or ABM is being used */
--		if (link->panel_config.cacp.cacp_supported)
--			dmub_cacp_set_backlight(dc, backlight_level_params, panel_cntl->inst);
--		else
--			dmub_abm_set_backlight(dc, backlight_level_params, panel_cntl->inst);
-+	} else if (link->panel_type == PANEL_TYPE_MINILED) {
-+		dmub_cacp_set_backlight(dc, backlight_level_params, panel_cntl->inst);
- 	} else {
- 		dmub_abm_set_backlight(dc, backlight_level_params, panel_cntl->inst);
- 	}
+ #if IS_ENABLED(CONFIG_DRM_AMD_DC_KUNIT_TEST)
+ struct amdgpu_ip_block;
++struct mod_power_init_params;
++void amdgpu_dm_fill_power_nits_range(const struct amdgpu_dm_backlight_caps *caps,
++				     struct mod_power_init_params *init_data);
+ bool dm_is_idle(struct amdgpu_ip_block *ip_block);
+ int dm_wait_for_idle(struct amdgpu_ip_block *ip_block);
+ int dm_soft_reset(struct amdgpu_ip_block *ip_block);
+diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/tests/amdgpu_dm_test.c b/drivers/gpu/drm/amd/display/amdgpu_dm/tests/amdgpu_dm_test.c
+index 5645866610fcc94a7da4c81dbea7e51bc82c24a0..f30cb59c4015b1b311ce973fe66324d8e55d91b0 100644
+--- a/drivers/gpu/drm/amd/display/amdgpu_dm/tests/amdgpu_dm_test.c
++++ b/drivers/gpu/drm/amd/display/amdgpu_dm/tests/amdgpu_dm_test.c
+@@ -20,6 +20,7 @@
+ #include "amdgpu_mode.h"
+ #include "amdgpu_dm.h"
+ #include "amdgpu_dm_kunit_test_helpers.h"
++#include "mod_power.h"
+ 
+ /* Tests for simple DM callbacks */
+ 
+@@ -1150,6 +1151,74 @@ static void dm_test_apply_delay_nonzero_wait(struct kunit *test)
+ 	amdgpu_dm_apply_delay_after_dpcd_poweroff(adev, sink);
+ }
+ 
++/* Tests for amdgpu_dm_fill_power_nits_range() */
++
++/**
++ * dm_test_fill_power_nits_range_aux - Test AUX passes the panel nits range
++ * @test: The KUnit test context
++ *
++ * The power module sends max_brightness_millinits to DMUB, which scales the
++ * VESA AUX level with it, so it must be the panel range and not 270 nits
++ */
++static void dm_test_fill_power_nits_range_aux(struct kunit *test)
++{
++	struct amdgpu_dm_backlight_caps caps = {
++		.aux_support = true,
++		.aux_min_input_signal = 1,
++		.aux_max_input_signal = 500,
++	};
++	struct mod_power_init_params init_data;
++
++	memset(&init_data, 0xff, sizeof(init_data));
++	amdgpu_dm_fill_power_nits_range(&caps, &init_data);
++
++	KUNIT_EXPECT_TRUE(test, init_data.use_nits_based_brightness);
++	KUNIT_EXPECT_EQ(test, init_data.panel_min_millinits, 1000U);
++	KUNIT_EXPECT_EQ(test, init_data.panel_max_millinits, 500000U);
++}
++
++/**
++ * dm_test_fill_power_nits_range_aux_bad_range - Test a bad AUX range keeps the default
++ * @test: The KUnit test context
++ */
++static void dm_test_fill_power_nits_range_aux_bad_range(struct kunit *test)
++{
++	struct amdgpu_dm_backlight_caps caps = {
++		.aux_support = true,
++		.aux_min_input_signal = 500,
++		.aux_max_input_signal = 500,
++	};
++	struct mod_power_init_params init_data;
++
++	memset(&init_data, 0xff, sizeof(init_data));
++	amdgpu_dm_fill_power_nits_range(&caps, &init_data);
++
++	KUNIT_EXPECT_FALSE(test, init_data.use_nits_based_brightness);
++	KUNIT_EXPECT_EQ(test, init_data.panel_min_millinits, 0U);
++	KUNIT_EXPECT_EQ(test, init_data.panel_max_millinits, 0U);
++}
++
++/**
++ * dm_test_fill_power_nits_range_pwm - Test PWM keeps the default nits range
++ * @test: The KUnit test context
++ */
++static void dm_test_fill_power_nits_range_pwm(struct kunit *test)
++{
++	struct amdgpu_dm_backlight_caps caps = {
++		.aux_support = false,
++		.aux_min_input_signal = 1,
++		.aux_max_input_signal = 500,
++	};
++	struct mod_power_init_params init_data;
++
++	memset(&init_data, 0xff, sizeof(init_data));
++	amdgpu_dm_fill_power_nits_range(&caps, &init_data);
++
++	KUNIT_EXPECT_FALSE(test, init_data.use_nits_based_brightness);
++	KUNIT_EXPECT_EQ(test, init_data.panel_min_millinits, 0U);
++	KUNIT_EXPECT_EQ(test, init_data.panel_max_millinits, 0U);
++}
++
+ static struct kunit_case amdgpu_dm_tests[] = {
+ 	/* Simple DM callbacks */
+ 	KUNIT_CASE(dm_test_is_idle),
+@@ -1217,6 +1286,10 @@ static struct kunit_case amdgpu_dm_tests[] = {
+ 	KUNIT_CASE(dm_test_apply_delay_null_sink),
+ 	KUNIT_CASE(dm_test_apply_delay_zero_wait),
+ 	KUNIT_CASE(dm_test_apply_delay_nonzero_wait),
++	/* amdgpu_dm_fill_power_nits_range */
++	KUNIT_CASE(dm_test_fill_power_nits_range_aux),
++	KUNIT_CASE(dm_test_fill_power_nits_range_aux_bad_range),
++	KUNIT_CASE(dm_test_fill_power_nits_range_pwm),
+ 	{}
+ };
+ 
 -- 
 2.56.0
 
