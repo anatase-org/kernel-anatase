@@ -172,13 +172,13 @@ Summary: The Linux kernel
 %define specrpmversion 7.3.4
 %define specversion 7.3.4
 %define patchversion 7.3
-%define pkgrelease an14
+%define pkgrelease an15
 %define kversion 7
 %define tarfile_release 7.3.4
 # This is needed to do merge window version magic
 %define patchlevel 3
 # This allows pkg_release to have configurable %%{?dist} tag
-%define specrelease an14%{?buildid}%{?dist}
+%define specrelease an15%{?buildid}%{?dist}
 # This defines the kabi tarball version
 %define kabiversion 7.3.4
 
@@ -4946,7 +4946,8 @@ fi\
 #
 #
 %changelog
-* Sun Nov 29 2026 Antheas Kapenekakis <lkml@antheas.dev> [7.3.4-an14]
+* Tue Dec 01 2026 Antheas Kapenekakis <lkml@antheas.dev> [7.3.4-an15]
+- rollback CACP for now (Antheas Kapenekakis)
 - drm/amdgpu: Clamp the ATIF backlight curve to its 99 points (Hugo Sales)
 - PCI: Disable GPP7 wakeup by default on ADVAN X-PLAY (Antheas Kapenekakis)
 - update nvidia (Antheas Kapenekakis)

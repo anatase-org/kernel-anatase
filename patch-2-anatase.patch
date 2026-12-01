@@ -74048,3 +74048,88 @@ index 8b8acf98fdfe20ae05ad000ced667cc497d1bdb9..53475f8a3ff1668fd8b1bc7a6bc7ea2d
 -- 
 2.56.0
 
+
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Antheas Kapenekakis <lkml@antheas.dev>
+Date: Tue, 1 Dec 2026 13:59:05 +0100
+Subject: rollback CACP for now
+
+---
+ .../drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c |  2 ++
+ drivers/gpu/drm/amd/display/dc/dce/dmub_abm.c       | 11 +----------
+ .../gpu/drm/amd/display/dc/hwss/dcn31/dcn31_hwseq.c | 13 ++++++-------
+ 3 files changed, 9 insertions(+), 17 deletions(-)
+
+diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
+index 94c84602b1e4467c47302fb454952279d563b12c..8f30e731998a98503b961e506442385e337d6db7 100644
+--- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
++++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
+@@ -625,6 +625,8 @@ void amdgpu_dm_update_connector_after_detect(
+ 		amdgpu_dm_update_connector_ext_caps(aconnector);
+ 		amdgpu_dm_set_panel_type(aconnector);
+ 		amdgpu_dm_update_cacp_caps(aconnector);
++		/* Use the pre-CACP backlight path while CACP can limit brightness. */
++		aconnector->dc_link->panel_config.cacp.cacp_supported = false;
+ 
+ 		if (aconnector->hdmi_comp_auto) {
+ 			if (sink->sink_signal != SIGNAL_TYPE_HDMI_FRL)
+diff --git a/drivers/gpu/drm/amd/display/dc/dce/dmub_abm.c b/drivers/gpu/drm/amd/display/dc/dce/dmub_abm.c
+index 2df6e82b794fa63c27872c9c473fa044944a6de2..64cb8d0cf0cd1549de4d842e5b5c6a87eeeb928e 100644
+--- a/drivers/gpu/drm/amd/display/dc/dce/dmub_abm.c
++++ b/drivers/gpu/drm/amd/display/dc/dce/dmub_abm.c
+@@ -56,8 +56,7 @@ static unsigned int abm_feature_support(struct abm *abm, unsigned int panel_inst
+ 	if (i < edp_num) {
+ 		if (edp_links[panel_inst]->panel_config.cacp.cacp_supported)
+ 			ret = ABM_CACP_SUPPORT;
+-		else if ((edp_links[panel_inst]->panel_type == PANEL_TYPE_LCD) ||
+-				(edp_links[panel_inst]->panel_type == PANEL_TYPE_MINILED))
++		else
+ 			ret = ABM_LCD_SUPPORT;
+ 	}
+ 
+@@ -87,15 +86,7 @@ static enum dc_panel_type abm_get_paneltype(struct abm *abm, unsigned int panel_
+ 
+ static void dmub_abm_init_ex(struct abm *abm, uint32_t backlight, uint32_t user_level)
+ {
+-	unsigned int i = 0;
+-	uint8_t panel_mask = 0;
+-
+ 	dmub_abm_init(abm, backlight, user_level);
+-	for (i = 0; i < MAX_NUM_EDP; i++)
+-		panel_mask |= (0x01 << i);
+-
+-	if (panel_mask)
+-		dmub_cacp_enable_fractional_pwm(abm, panel_mask);
+ }
+ 
+ static unsigned int dmub_abm_get_current_backlight_ex(struct abm *abm)
+diff --git a/drivers/gpu/drm/amd/display/dc/hwss/dcn31/dcn31_hwseq.c b/drivers/gpu/drm/amd/display/dc/hwss/dcn31/dcn31_hwseq.c
+index 823ef06c64f546e11e564270d139b8779ea1696a..11da8121c7c71190fca6f4082b6be12bea182525 100644
+--- a/drivers/gpu/drm/amd/display/dc/hwss/dcn31/dcn31_hwseq.c
++++ b/drivers/gpu/drm/amd/display/dc/hwss/dcn31/dcn31_hwseq.c
+@@ -783,16 +783,15 @@ bool dcn31_set_backlight_level(struct pipe_ctx *pipe_ctx,
+ 			panel_cntl->inst,
+ 			panel_cntl->pwrseq_inst);
+ 
+-	if (link && link->panel_type == PANEL_TYPE_OLED) {
++	if (!link || !link->panel_config.cacp.cacp_supported) {
++		if (backlight_level_params->control_type != BACKLIGHT_CONTROL_AMD_AUX)
++			dmub_abm_set_backlight(dc, backlight_level_params, panel_cntl->inst);
++	} else if (link->panel_type == PANEL_TYPE_OLED) {
+ 		/* For OLED panel with AMD AUX, skip set backlight call */
+ 		if (backlight_level_params->control_type == BACKLIGHT_CONTROL_VESA_AUX)
+ 			dmub_cacp_set_backlight(dc, backlight_level_params, panel_cntl->inst);
+-	} else if (link && link->panel_type == PANEL_TYPE_MINILED) {
+-		/* For MiniLED panel we need to check if CACP or ABM is being used */
+-		if (link->panel_config.cacp.cacp_supported)
+-			dmub_cacp_set_backlight(dc, backlight_level_params, panel_cntl->inst);
+-		else
+-			dmub_abm_set_backlight(dc, backlight_level_params, panel_cntl->inst);
++	} else if (link->panel_type == PANEL_TYPE_MINILED) {
++		dmub_cacp_set_backlight(dc, backlight_level_params, panel_cntl->inst);
+ 	} else {
+ 		dmub_abm_set_backlight(dc, backlight_level_params, panel_cntl->inst);
+ 	}
+-- 
+2.56.0
+
