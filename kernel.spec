@@ -172,13 +172,13 @@ Summary: The Linux kernel
 %define specrpmversion 7.3.4
 %define specversion 7.3.4
 %define patchversion 7.3
-%define pkgrelease an16
+%define pkgrelease an17
 %define kversion 7
 %define tarfile_release 7.3.4
 # This is needed to do merge window version magic
 %define patchlevel 3
 # This allows pkg_release to have configurable %%{?dist} tag
-%define specrelease an16%{?buildid}%{?dist}
+%define specrelease an17%{?buildid}%{?dist}
 # This defines the kabi tarball version
 %define kabiversion 7.3.4
 
@@ -987,7 +987,7 @@ Source1: Makefile.rhelver
 Source2: %{name}.changelog
 
 %define evdi_version 1.15.0
-%define nvidia_version 620.73.04-an01
+%define nvidia_version 620.85.02-an01
 %define nvidia_version_rel 1
 %define nvidia_epoch 3
 %if %{with_nvidia}
@@ -4946,7 +4946,8 @@ fi\
 #
 #
 %changelog
-* Wed Dec 02 2026 Antheas Kapenekakis <lkml@antheas.dev> [7.3.4-an16]
+* Fri Dec 04 2026 Antheas Kapenekakis <lkml@antheas.dev> [7.3.4-an17]
+- update nvidia (Antheas Kapenekakis)
 - drm/amd/display: Use panel luminance range for AUX backlight in power module (Ray Wu)
 - drm/amdgpu: Clamp the ATIF backlight curve to its 99 points (Hugo Sales)
 - PCI: Disable GPP7 wakeup by default on ADVAN X-PLAY (Antheas Kapenekakis)
