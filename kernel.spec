@@ -172,13 +172,13 @@ Summary: The Linux kernel
 %define specrpmversion 7.3.4
 %define specversion 7.3.4
 %define patchversion 7.3
-%define pkgrelease rc00
+%define pkgrelease 17
 %define kversion 7
 %define tarfile_release 7.3.4
 # This is needed to do merge window version magic
 %define patchlevel 3
 # This allows pkg_release to have configurable %%{?dist} tag
-%define specrelease rc00%{?buildid}%{?dist}
+%define specrelease 17%{?buildid}%{?dist}
 # This defines the kabi tarball version
 %define kabiversion 7.3.4
 
@@ -987,7 +987,7 @@ Source1: Makefile.rhelver
 Source2: %{name}.changelog
 
 %define evdi_version 1.15.0
-%define nvidia_version 620.70.06-an01
+%define nvidia_version 620.85.02-an01
 %define nvidia_version_rel 1
 %define nvidia_epoch 3
 %if %{with_nvidia}
@@ -3047,14 +3047,20 @@ BuildKernel() {
     if [[ -z "$Variant" || "$Variant" == "debug" ]]; then
 	%{log_msg "Setup the DTB-loader kernel"}
 	DtbloaderImage="$RPM_BUILD_ROOT/lib/modules/$KernelVer/$InstallName-dtbloader.efi"
-	DtbPath=$RPM_BUILD_ROOT/%{image_install_path}/dtb-$KernelVer/qcom
+	DtbPath=$RPM_BUILD_ROOT/%{image_install_path}/dtb-$KernelVer
 
 	pushd $DtbPath
 	Dtbs=""
-	for i in x1 sc8?80x; do
+	for i in qcom/x1 qcom/sc8?80x; do
 	    Dtbs="$Dtbs $(ls $i*.dtb | grep -v -E 'el2|devkit|crd|qcp|primus')"
 	done
 	popd
+
+	# Match Pi boards against the compatible string in the firmware DTB.
+	Dtbs="$Dtbs broadcom/bcm2711-rpi-4-b.dtb"
+	Dtbs="$Dtbs broadcom/bcm2712-rpi-5-b.dtb"
+	Dtbs="$Dtbs broadcom/bcm2712-d-rpi-5-b.dtb"
+	Dtbs="$Dtbs broadcom/bcm2712-rpi-500.dtb"
 
 	DevicetreeAuto=""
 	for i in $Dtbs; do
@@ -3193,6 +3199,10 @@ BuildKernel() {
         create_module_file_list "internal" ../modules-internal.list ../kernel${Variant:+-${Variant}}-modules-internal.list 0 1
         create_module_file_list "kernel" ../modules-extra.list ../kernel${Variant:+-${Variant}}-modules-extra.list 0 1
         create_module_file_list "kernel" ../modules-akmods.list ../kernel${Variant:+-${Variant}}-modules-akmods.list 0 1
+        # RPM requires a nonempty manifest even when no custom modules are built.
+        if [ ! -s ../kernel${Variant:+-${Variant}}-modules-akmods.list ]; then
+            echo '%%defattr(-,-,-)' > ../kernel${Variant:+-${Variant}}-modules-akmods.list
+        fi
 %if 0%{!?fedora:1}
         create_module_file_list "partner" ../modules-partner.list ../kernel${Variant:+-${Variant}}-modules-partner.list 1 1
 %endif
@@ -4936,269 +4946,6 @@ fi\
 #
 #
 %changelog
-* Wed Nov 11 2026 Antheas Kapenekakis <lkml@antheas.dev> [7.3.4-rc00]
-- config: add new arm options (Antheas Kapenekakis)
-- arm64: dts: qcom: add Retroid Pocket Duo (Teguh Sobirin)
-- arm64: dts: qcom: add common dtsi for Eliza Retroid Pocket devices (Teguh Sobirin)
-- arm64: dts: qcom: add Retroid Pocket Nova (Teguh Sobirin)
-- arm64: dts: qcom: add Retroid Pocket 6 (Teguh Sobirin)
-- arm64: dts: qcom: add common dtsi for QCS8550 Retroid Pocket devices (Teguh Sobirin)
-- ASoC: codecs: lpass-tx-macro: fix SWR_MIC10/11 routes of TX SMIC MUX0 (Teguh Sobirin)
-- soundwire: qcom: allow the highest numbered port to be allocated (Teguh Sobirin)
-- Bluetooth: hci_qca: add WCN7750 with host-managed supplies (Teguh Sobirin)
-- PCI: qcom: Honor IOMMU provider's #iommu-cells in qcom_pcie_config_sid_1_9_0() (Manivannan Sadhasivam)
-- wifi: ath12k: ahb: add the WCN7750 hybrid-bus transport (Teguh Sobirin)
-- wifi: ath12k: add WCN7750 hw1.0 (Teguh Sobirin)
-- wifi: ath12k: add the WCN7750 copy engine configuration (Teguh Sobirin)
-- wifi: ath12k: guard the link peer table against concurrent teardown (Teguh Sobirin)
-- wifi: ath12k: tolerate a missing hwmon device on thermal cleanup (Teguh Sobirin)
-- wifi: ath12k: stop touching srngs after the HAL is torn down (Teguh Sobirin)
-- wifi: ath12k: add ath12k_core_firmware_crashed() (Teguh Sobirin)
-- wifi: ath12k: track the firmware generation across recovery (Teguh Sobirin)
-- wifi: ath12k: support cold boot calibration (Teguh Sobirin)
-- wifi: ath12k: send ddr_range and gpio_info in host_cap (Teguh Sobirin)
-- wifi: ath12k: add the QMI device info request (Teguh Sobirin)
-- wifi: ath12k: cap the shadow register configuration at 38 entries (Teguh Sobirin)
-- wifi: ath12k: download the QDSS trace configuration (Teguh Sobirin)
-- wifi: ath12k: support targets with fixed firmware memory (Teguh Sobirin)
-- wifi: ath12k: take the shadow register base from hw_params (Teguh Sobirin)
-- wifi: ath12k: add an optional cfg_static_window hif op (Teguh Sobirin)
-- wifi: ath12k: keep the CE interrupt mask balanced across restarts (Teguh Sobirin)
-- wifi: ath12k: allow receive-only services in map_service_to_pipe (Teguh Sobirin)
-- wifi: ath12k: let the MSI CE/DP IRQ setup serve platform devices (Teguh Sobirin)
-- wifi: ath12k: share the register window geometry with the core (Teguh Sobirin)
-- wifi: ath12k: move MSI state from ath12k_pci to ath12k_base (Teguh Sobirin)
-- dt-bindings: remoteproc: qcom: sc7180-pas: add the Eliza WPSS (Teguh Sobirin)
-- arm64: dts: qcom: eliza: Describe the CDSP remoteproc (Abel Vesa)
-- ASoC: qdsp6: q6apm-lpass: start RX port at prepare (Teguh Sobirin)
-- ASoC: qcom: sc8280xp: add sound card support for eliza (Teguh Sobirin)
-- ASoC: qcom: common: set jack for codecs on Quaternary MI2S (Teguh Sobirin)
-- arm64: dts: qcom: eliza: add Iris video codec node (Teguh Sobirin)
-- media: iris: add Eliza platform support (Teguh Sobirin)
-- dt-bindings: media: qcom,sm8550-iris: document Eliza compatible (Teguh Sobirin)
-- scsi: ufs: ufs-qcom: add Eliza match data (Teguh Sobirin)
-- ASoC: es8326: add optional vdd and vddio supplies (Teguh Sobirin)
-- ASoC: dt-bindings: everest,es8326: add vdd and vddio supplies (Teguh Sobirin)
-- Input: edt-ft5x06 - allow overriding the input device name from DT (Teguh Sobirin)
-- Input: edt-ft5x06 - add no_regmap_bulk_read option (Teguh Sobirin)
-- arm64: dts: qcom: eliza: add UART10 on QUP2 SE2 (Teguh Sobirin)
-- arm64: dts: qcom: eliza: add I2C6 on QUP1 SE6 (Teguh Sobirin)
-- arm64: dts: qcom: eliza: Add GPU cooling (Gaurav Kohli)
-- arm64: dts: qcom: eliza: Add GPU nodes (Puranam V G Tejaswi)
-- arm64: dts: qcom: eliza: Add GPU SMMU node (Abel Vesa)
-- arm64: dts: qcom: eliza: Add support for MM clock controllers (Taniya Das)
-- clk: qcom: camcc: Add support for camera clock controller for Eliza (Taniya Das)
-- clk: qcom: gpucc: Add GPU Clock Controller driver for Eliza (Taniya Das)
-- clk: qcom: videocc: Add video clock controller driver for Eliza (Taniya Das)
-- dt-bindings: clock: qcom: Add support for CAMCC for Eliza (Taniya Das)
-- dt-bindings: clock: qcom: document the Eliza GPU Clock Controller (Taniya Das)
-- dt-bindings: clock: qcom: Add video clock controller on Qualcomm Eliza SoC (Taniya Das)
-- arm64: dts: qcom: milos: Add power-domains for camcc and videocc (Taniya Das)
-- dt-bindings: clock: qcom,milos-videocc: Add missing power-domains support (Taniya Das)
-- dt-bindings: clock: qcom,milos-camcc: Add missing power-domains support (Taniya Das)
-- leds: Add driver for HEROIC HTR3212 (Teguh Sobirin)
-- dt-bindings: leds: add HEROIC HTR3212 (Teguh Sobirin)
-- dt-bindings: vendor-prefixes: add HEROIC (Teguh Sobirin)
-- Input: rsinput - add AYN and Retroid Pocket UART gamepad driver (Teguh Sobirin)
-- dt-bindings: input: add RSInput UART gamepad controller (Teguh Sobirin)
-- drm/panel: add Ilitek IL97680A based panels (Teguh Sobirin)
-- dt-bindings: display: panel: add Ilitek IL97680A based panels (Teguh Sobirin)
-- drm/panel: visionox-vtdr6130: add the RetroidPocket RP6 panel (Teguh Sobirin)
-- dt-bindings: display: panel: visionox,vtdr6130: add RetroidPocket panels (Teguh Sobirin)
-- drm/panel: visionox-vtdr6130: move the panel data into a descriptor (Teguh Sobirin)
-- dt-bindings: vendor-prefixes: Add Retroid Pocket (Aaron Kling)
-- drm/msm/dpu: split a CRTC over two mixers only when one cannot do the mode (Teguh Sobirin)
-- drm/msm/dpu: program MERGE_3D for command mode encoders (Teguh Sobirin)
-- redhat: update CONFIG_LOCAL for ARM (Antheas Kapenekakis)
-- redhat: hwids: Map Galaxy Book4 Edge NP940XMA and NP750XQB (Antheas Kapenekakis)
-- arm64: dts: qcom: galaxy-book4-edge: describe EC event interface (Antheas Kapenekakis)
-- arm64: dts: qcom: galaxy-book4-edge: use Samsung EC compatible (Antheas Kapenekakis)
-- arm64: dts: qcom: galaxy-book4-edge: disable bias on eDP HPD pin (Antheas Kapenekakis)
-- arm64: dts: qcom: galaxy-book4-edge: enable USB-A only on 16-inch model (Antheas Kapenekakis)
-- arm64: dts: qcom: Add Galaxy Book4 Edge 15.6-inch X1P42100 (Antheas Kapenekakis)
-- arm64: dts: qcom: Split Galaxy Book4 Edge X1E board description (Antheas Kapenekakis)
-- arm64: dts: qcom: Correct Galaxy Book4 Edge 14/16 hardware (Antheas Kapenekakis)
-- platform: arm64: add Galaxy Book4 Edge EC platform driver (Antheas Kapenekakis)
-- usb: typec: add Samsung EmuEC TypeC driver (Antheas Kapenekakis)
-- ACPI: platform_profile: Allow the class interface when ACPI is disabled (Antheas Kapenekakis)
-- dt-bindings: media: qcom: Add X1P42100 CAMSS (Antheas Kapenekakis)
-- wifi: auth12k: gate RCU modifications on unload (Antheas Kapenekakis)
-- HID: add multi-input quirk for Galaxy Book4 Edge keyboard (Antheas Kapenekakis)
-- ufs: core: skip unsupported timestamp on Kioxia THGJFJT2T85BAT0A (Antheas Kapenekakis)
-- media: qcom: camss: Add X1P42100 support (Antheas Kapenekakis)
-- redhat: genspec: use full-index to prevent git changing diffs (Antheas Kapenekakis)
-- firmware: qcom: scm: Allow QSEECOM on the Samsung Galaxy Book4 Edge (Maxim Storetvedt)
-- Bluetooth: hci_qca: Drop unused event during BT on (Cheng Jiang)
-- redhat: Add Galaxy Book4 Edge 14/16 DTB hardware IDs (Antheas Kapenekakis)
-- dt-bindings: arm: Add Samsung Galaxy Book4 Edge (Maxim Storetvedt)
-- arm64: dts: qcom: Add hamoa Samsung Galaxy Book4 Edge devicetrees (Maxim Storetvedt)
-- redhat: package local DTB HWID mappings (Antheas Kapenekakis)
-- Revert "HID: asus: refactor the two workqueues and init sequence" (Antheas Kapenekakis)
-- drm/amd/display: Add CH7218 PCON ID (Tomasz Pakuła)
-- drm/amd/display: Keep FreeSync for HF-VSDB VRR sinks in MCCS fallback (Fangzhi Zuo)
-- drm/amd/display: Use passive_vrr properties in amdgpu (Tomasz Pakuła)
-- drm: Add passive_vrr properties for passive/desktop VRR (Tomasz Pakuła)
-- drm/amd/display: Enable HDMI ALLM for Gaming-VRR (Fangzhi Zuo)
-- drm/amd/display: Add HDMI 2.1 VRR support from HF-VSDB (Fangzhi Zuo)
-- drm/edid: parse HDMI 2.1 gaming (ALLM/VRR) capabilities from HF-VSDB (Tomasz Pakuła)
-- drm/amd/display: Add 2.1 FreeSync support for AMD VSDB EDID Block (Fangzhi Zuo)
-- platform/x86: oxpec: Add OneXPlayer 3 quirk (Antheas Kapenekakis)
-- platform/x86: thinkpad_acpi: Enable fan control by default (Antheas Kapenekakis)
-- add new 8bitdo kernel driver (Antheas Kapenekakis)
-- HID: asus: add ROG XG Mobile 2025 support (Antheas Kapenekakis)
-- HID: asus: increase keyboard feature report size (Antheas Kapenekakis)
-- PCI: bwctrl: export pcie_set_target_speed (Antheas Kapenekakis)
-- platform/x86: ayaneo-ec: Add AYANEO 2S charge control (Antheas Kapenekakis)
-- disable the iommu in apex and x2mini pro for now (Antheas Kapenekakis)
-- disable split lock detection by default (Antheas Kapenekakis)
-- platform/x86: oxpec: Report tablet mode on OneXPlayer detachables (Alexander Egorov)
-- platform/x86: oxpec: Distinguish OneXPlayer Super X board (Alexander Egorov)
-- draft patch for WIn5 failure (Antheas Kapenekakis)
-- platform/x86: Add Lenovo WMI lighting driver (Antheas Kapenekakis)
-- platform/x86: Add Lenovo GameZone fan WMI driver (Antheas Kapenekakis)
-- platform/x86: lenovo-wmi-other: Add full fan speed attribute (Antheas Kapenekakis)
-- x86/CPU/AMD: Lower RDSEED Warning level (Antheas Kapenekakis)
-- drm/amdgpu: defer overdrive taint until used (Antheas Kapenekakis)
-- drm/amdgpu: enable override by default for APUs (Antheas Kapenekakis)
-- lower sleep interval to avoid waking up too long (Antheas Kapenekakis)
-- platform/x86/amd: dptc: Add ONEXPLAYER F1L support (Antheas Kapenekakis)
-- platform/x86: ayaneo-ec: Add KONKR FIT support (Antheas Kapenekakis)
-- platform/x86: ayaneo-ec: Add AYANEO NEXT 2 support (Antheas Kapenekakis)
-- add suiplay (Antheas Kapenekakis)
-- disable custom brightness curve for now (Antheas Kapenekakis)
-- drm/amd/display: enable private color API universally (Antheas Kapenekakis)
-- drm/amdgpu: tweak min and max clocks of cyan_skillfish (Antheas Kapenekakis)
-- ACPI: EC: Set ec_no_wakeup for MSI Claw A8 (Antheas Kapenekakis)
-- watchdog: reduce error message level to maintain plymouth (Antheas Kapenekakis)
-- Input: evdev - allow releasing keys on grab (Antheas Kapenekakis)
-- drm/amd: Use suspend and hibernate post freeze notifications (Mario Limonciello)
-- PM: Add suspend and hibernate notifications for after freeze (Mario Limonciello)
-- drm/amd: Lower logging level of overdrive warning to err (Antheas Kapenekakis)
-- [FOR-UPSTREAM] Expose control over the boot animation color. (Florian Zitzelsberger)
-- [FOR-UPSTREAM] Fixes two issues with the LED driver. (Florian Zitzelsberger)
-- [FOR-UPSTREAM] leds: leds-valve: Add suspend/resume support (Robert Beckett)
-- [FOR-UPSTREAM] Expose additional brightness controls in firmware. (Florian Zitzelsberger)
-- [FOR-UPSTREAM] leds: rgb: add leds-valve driver (Robert Beckett)
-- [FOR-UPSTREAM] platform/chrome: cros_ec_sysfs: expose CEC wake enable and phys addr settings (NaKyle)
-- [FOR-UPSTREAM] cec: cros-ec: add support for wake enable and set pa host commands (NaKyle)
-- [FOR-UPSTREAM] cec: cros-ec: update dmi match table to support newer bios releases (NaKyle)
-- [FOR-UPSTREAM] cec: cros_ec buffers messages, read all available rather than just 1. (NaKyle)
-- hid: steam: retain controller while steam is open (Antheas Kapenekakis)
-- hwmon: (gpd-fan) Add GPD Win 5 (Antheas Kapenekakis)
-- platform/x86/amd: dptc: Add device entries for handheld PCs (Antheas Kapenekakis)
-- platform/x86/amd: dptc: Add platform profile support (Antheas Kapenekakis)
-- platform/x86/amd: dptc: Add AMD DPTCi driver (Antheas Kapenekakis)
-- Documentation: firmware-attributes: generalize save_settings entry (Antheas Kapenekakis)
-- platform-x86: msi-wmi-platform: Add Gen 4 device (Derek J. Clark)
-- platform/x86: wmi-msi-platform: Add MSI Claw A8 support (Derek J. Clark)
-- platform/x86: msi-wmi-platform: Clean up devices (Derek J. Clark)
-- msi-wmi-platform: fix quirk end missing (Antheas Kapenekakis)
-- platform/x86: msi-wmi-platform: Restore fan curves on PWM disable and unload (Antheas Kapenekakis)
-- platform/x86: msi-wmi-platform: Update header text (Antheas Kapenekakis)
-- platform/x86: msi-wmi-platform: Drop excess fans in dual fan devices (Antheas Kapenekakis)
-- platform/x86: msi-wmi-platform: Add charge_threshold support (Antheas Kapenekakis)
-- platform/x86: msi-wmi-platform: Add tunable support via firmware attributes (Antheas Kapenekakis)
-- platform/x86: msi-wmi-platform: Add platform profile through shift mode (Antheas Kapenekakis)
-- platform/x86: msi-wmi-platform: Add support for fan control (Armin Wolf)
-- platform/x86: msi-wmi-platform: Add quirk system (Antheas Kapenekakis)
-- platform/x86: msi-wmi-platform: Add unlocked msi_wmi_platform_query (Antheas Kapenekakis)
-- platform/x86: msi-wmi-platform: Use input buffer for returning result (Armin Wolf)
-- ASoC: rt721-sdca: wait for PDEs to reach PS0 after powering them up (Matthew Schwartz)
-- ASoC: sdw_utils: honor empty DisCo port lists when creating DAI links (Matthew Schwartz)
-- ASoC: tas2783-sdw: use the BIOS speaker ID in the firmware name (Matthew Schwartz)
-- ASoC: amd: acp: add ACP70 SoundWire machine entry for ASUS RC74XA (Matthew Schwartz)
-- ASoC: amd: acp-config: force SoundWire probe on ASUS RC74XA (Matthew Schwartz)
-- ASoC: tas2783-sdw: add firmware download status check (Baojun Xu)
-- ASoC: rt721: Use the function_status check to avoid duplicate presets (Oder Chiou)
-- ASoC: tas2783-sdw: do not cache read-only Controls (Andrey Golovko)
-- ASoC: tas2783-sdw: make multi-byte MBQ registers reachable (Andrey Golovko)
-- [NOT FOR UPSTREAM] Add DSDT config for original Ally older BIOSes (Antheas Kapenekakis)
-- [NOT FOR UPSTREAM] remove ally quirk from asus_hid (Antheas Kapenekakis)
-- hid-asus: propagate fan events to userspace (Antheas Kapenekakis)
-- [HACK] ACPI: s2idle: Trigger _WAK as part of exiting s2idle (Antheas Kapenekakis)
-- add s2idle quirk for gpd win as well (Antheas Kapenekakis)
-- add a quirk for the x20 (unsure if needed) (Antheas Kapenekakis)
-- acpi/x86: s2idle: Subtract delay from last DSM fire in begin delay (Antheas Kapenekakis)
-- acpi/x86: s2idle: Listen to idle hints to perform MS transitions (Antheas Kapenekakis)
-- hint: Add hint class ABI for devices to receive updates on host activity (Antheas Kapenekakis)
-- Documentation: Add documentation for the new sysfs hints class (Antheas Kapenekakis)
-- platform/x86: asus-wmi: Remove Ally s2idle resume fixes (Antheas Kapenekakis)
-- HID: asus: remove quirk handling for Ally devices (Antheas Kapenekakis)
-- platform/x86: asus-wmi: add s2idle begin delay for Ally devices (Antheas Kapenekakis)
-- acpi/x86: s2idle: Add support for adding a delay after begin MS calls (Antheas Kapenekakis)
-- acpi/x86: s2idle: Move Modern Standby calls to s2idle begin/end (Antheas Kapenekakis)
-- acpi/x86: s2idle: Rename LPS0 constants so they mirror their function (Antheas Kapenekakis)
-- asus-wmi: do not reset battery capacity on restart (Antheas Kapenekakis)
-- platform/x86: asus-wmi: add early backlight init quirk (Antheas Kapenekakis)
-- HID: asus: add Zenbook Duo Keyboards (Antheas Kapenekakis)
-- [TEMPORARY] remove bmi260 matches from bmi270 driver due to sleep issues (Antheas Kapenekakis)
-- redhat: Enable Zotac ZONE EC on x86 only (Antheas Kapenekakis)
-- hwmon: Add Zotac ZONE EC fan driver (Antheas Kapenekakis)
-- ALSA: hda/realtek: Use DMI matching for Ayaneo Geek, Ayaneo 2, and Ayn MiniPro (CVMagic)
-- ALSA: hda/realtek: Add Ayaneo Air 1S audio quirk (fewtarius)
-- Codec: aw87xxx: add dmi match for handheld devices (Antheas Kapenekakis)
-- Codec: Add aw87xxx codec with ACPI implementation (CVMagic)
-- drm/i915/quirks: Disable self-refresh and LOBF on ONEXPLAYER 3 (Antheas Kapenekakis)
-- drm/i915/display: Write the DIP header last on Xe2+ and reset VSC_SELECT (Xiao Lu)
-- orientation: add x1 air (Antheas Kapenekakis)
-- drm: panel-orientation-quirks: Add ONEXPLAYER F1L (Antheas Kapenekakis)
-- panel quirks: add a2 pro (Antheas Kapenekakis)
-- add orientation for x1z (Antheas Kapenekakis)
-- drm: panel-orientation-quirks: add SuiPlay0X1 (Antheas Kapenekakis)
-- drm: panel-orientation-quirks: Add OneXPlayer X1Pro EVA-2 quirk (Antheas Kapenekakis)
-- drm: panel-orientation-quirks: Add Zeenix Pro (Antheas Kapenekakis)
-- drm: panel-orientation-quirks: Add Ayaneo 3 (Antheas Kapenekakis)
-- drm: panel-orientation-quirks: Add Steamfork quirks (Antheas Kapenekakis)
-- drm: panel-orientation-quirks: Add GPD Win Max (2021) (Antheas Kapenekakis)
-- drm: panel-orientation-quirks: Add OneXPlayer G1 Amd & Intel (Antheas Kapenekakis)
-- drm: panel-orientation-quirks: Add OneXPlayer F1 Hawk Point (Antheas Kapenekakis)
-- drm: panel-orientation-quirks: Add Zotac Gaming Zone quirk (Antheas Kapenekakis)
-- HID: Add quirk to ignore the touchscreen battery on OneXPlayer X1 (Antheas Kapenekakis)
-- drm: panel-orientation-quirks: Add OneXPlayer F1Pro quirk (Antheas Kapenekakis)
-- drm: panel-orientation-quirks: Add OneXPlayer X1Mini Pro quirk (Antheas Kapenekakis)
-- drm: panel-orientation-quirks: Add OneXPlayer X1 Mini (AMD) quirk (Antheas Kapenekakis)
-- drm: panel-orientation-quirks: Add OneXPlayer X1 AMD and Intel quirk (Antheas Kapenekakis)
-- drm: panel-orientation-quirks: Add AYANEO FLIP DS quirk (Bouke Sybren Haarsma)
-- drm: panel-orientation-quirks: Add Aya Neo 2S orientation quirk (Alesh Slovak)
-- ACPI: processor_idle: Skip dummy wait for processors based on the Zen microarchitecture (K Prateek Nayak)
-- PCI: Have ACI override bail if no parameter is provided (Antheas Kapenekakis)
-- PCI: Add ACI override to allow GPU passthrough in older motherboards (xiota)
-- Input: uinput - Add UI_SET_PHYS_STR and UI_SET_UNIQ_STR (Abhishek Pandit-Subedi)
-- [NOT FOR UPSTREAM] remove "No IRQ Handler for vector" message (Antheas Kapenekakis)
-- drm/edid: parse DRM VESA dsc bpp target (Yaroslav Bolyukin)
-- [NOT-FOR-UPSTREAM] ACPICA: Limit error message flood caused by firmware bug (Cristian Ciocaltea)
-- [NOT-FOR-UPSTREAM] drivers: video: backlight: Disable backlight notification events (Pierre-Loup A. Griffais)
-- drm/amd/display: edp do not add non-edid timings (Hersen Wu)
-- drm/amdgpu: Don't use doorbells for SDMA 5.2 (Friedrich Vock)
-- drm/amd/display: Enable 3 overlay planes for Steam Deck (Joshua Ashton)
-- Disable modes with >1200 MHz Pixel clocks when connected via dock (Swapnil Patel)
-- amd/display: Increased DP Alt mode timeout from 200ms to 500ms. SWDEV-358114 (Swapnil Patel)
-- drm/amd/display: keep eDP Vdd on when eDP stream is already enabled (Zhan Liu)
-- mmc: core: add safe_trim_quirk attribute (Andres Rodriguez)
-- [HACK] Add 2s delay before enabling DP link for dock (Swapnil Patel)
-- [NOT-FOR-UPSTREAM] ASoC: nau8821: Reset 8821 clock on start (Ethan Geller)
-- [FOR-UPSTREAM] Bluetooth: btrtl: add suspend handling to ignore BT_DIS (Robert Beckett)
-- [FROM-QUECTEL] Bluetooth: hci_sync: Fix BLE devices turning wakeup on/off (Cristian Ciocaltea)
-- [FROM-QUECTEL] Bluetooth: Fixed an issue where the Steam Deck could not into sleep because it continued advertizing after the Steam Controller was disconnected. (Rolando Roca)
-- [WIP] ASoC: max98388: Fix power on when resuming from suspend (Ethan Geller)
-- media: platform: cros-ec: Add AMD Lilac to the match table (Cristian Ciocaltea)
-- usb: dwc3: Fix "linux,extcon-name" (Andrey Smirnov)
-- usb: dwc3: Drop "usb-role-swtich" from dwc3_pci_mr_properties (Andrey Smirnov)
-- usb: dwc3: Hardcode jupiter ACPI device as extcon name (Andrey Smirnov)
-- hwmon: steamdeck-hwmon: Add support for max battery level/rate (Andrey Smirnov)
-- hwmon: Add driver for Steam Deck's EC sensors (Andrey Smirnov)
-- extcon: Add driver for Steam Deck (Andrey Smirnov)
-- leds-steamdeck: Add support for LED birghtness multiplier (Andrey Smirnov)
-- leds: steamdeck: Add support for Steam Deck LED (Andrey Smirnov)
-- mfd: steamdeck: Expose controller board power in sysfs (Andrey Smirnov)
-- mfd: Add MFD core driver for Steam Deck (Andrey Smirnov)
-- CI: add Anatase MOK keys (Antheas Kapenekakis)
-- CI: add ZFS module (Antheas Kapenekakis)
-- CI: add Nvidia LTS and Production modules (Antheas Kapenekakis)
-- CI: add akmod modules (Antheas Kapenekakis)
-- cleanup (Antheas Kapenekakis)
-- [NA] add dev tools (Antheas Kapenekakis)
-
 * Tue Nov 10 2026 Augusto Caringi <acaringi@redhat.com> [7.3.4-0]
 - Linux v7.3.4
 
