@@ -74263,3 +74263,101 @@ index 2079b90560f52a6b56b43e0c74f80ccf941c4b72..866859c1923623b52804117f32a11d65
 -- 
 2.56.0
 
+
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Antheas Kapenekakis <lkml@antheas.dev>
+Date: Thu, 10 Dec 2026 10:08:22 +0100
+Subject: platform/x86/amd: dptc: Add GPD Win Max 3 power profiles
+
+---
+ drivers/platform/x86/amd/dptc.c | 22 ++++++++++++++++++++++
+ 1 file changed, 22 insertions(+)
+
+diff --git a/drivers/platform/x86/amd/dptc.c b/drivers/platform/x86/amd/dptc.c
+index 866859c1923623b52804117f32a11d653e23fccf..375f809d600dc0da46f5229e056d118e2e21b73f 100644
+--- a/drivers/platform/x86/amd/dptc.c
++++ b/drivers/platform/x86/amd/dptc.c
+@@ -206,6 +206,20 @@ static const struct dptc_device_limits limits_maxhh = {
+ 	},
+ };
+ 
++static const struct dptc_device_limits limits_win_max_3 = {
++	.params = {
++		[DPTC_PPT_PL1_SPL]  = {  1, 20, 40, 120, 120 },
++		[DPTC_PPT_PL2_SPPT] = {  1, 20, 40, 120, 120 },
++		[DPTC_PPT_PL3_FPPT] = {  1, 20, 40, 120, 120 },
++		[DPTC_CPU_TEMP]     = { 60, 70, 95,  95, 100 },
++	},
++	.profiles = {
++		[PLATFORM_PROFILE_LOW_POWER]   = { .vals = { 20, 20, 20, 0 } },
++		[PLATFORM_PROFILE_BALANCED]    = { .vals = { 40, 40, 40, 0 } },
++		[PLATFORM_PROFILE_PERFORMANCE] = { .vals = { 80, 80, 80, 0 } },
++	},
++};
++
+ /* Substring matches against boot_cpu_data.x86_model_id; order matters. */
+ static const char * const dptc_soc_table[] = {
+ 	/* AI MAX */
+@@ -309,6 +323,14 @@ static const struct dmi_system_id dptc_dmi_table[] = {
+ 		},
+ 		.driver_data = (void *)&limits_28w,
+ 	},
++	{
++		.ident = "GPD Win Max 3",
++		.matches = {
++			DMI_EXACT_MATCH(DMI_SYS_VENDOR, "GPD"),
++			DMI_EXACT_MATCH(DMI_PRODUCT_NAME, "G1638-01"),
++		},
++		.driver_data = (void *)&limits_win_max_3,
++	},
+ 	{
+ 		.ident = "GPD Duo",
+ 		.matches = {
+-- 
+2.56.0
+
+
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Antheas Kapenekakis <lkml@antheas.dev>
+Date: Thu, 10 Dec 2026 10:08:22 +0100
+Subject: hwmon: (gpd-fan) Add GPD Win Max 3 support
+
+---
+ Documentation/hwmon/gpd-fan.rst | 1 +
+ drivers/hwmon/gpd-fan.c         | 8 ++++++++
+ 2 files changed, 9 insertions(+)
+
+diff --git a/Documentation/hwmon/gpd-fan.rst b/Documentation/hwmon/gpd-fan.rst
+index b27657d33056331e805731ae964319042b097c28..584cd6f1398548de765e76d8630fc5a181f7158b 100644
+--- a/Documentation/hwmon/gpd-fan.rst
++++ b/Documentation/hwmon/gpd-fan.rst
+@@ -26,6 +26,7 @@ Currently the driver supports the following handhelds:
+  - GPD Win Max 2 2023 (7840U)
+  - GPD Win Max 2 2024 (8840U)
+  - GPD Win Max 2 2025 (HX370)
++ - GPD Win Max 3 (G1638-01)
+  - GPD Win 4 (6800U)
+  - GPD Win 4 (7840U)
+  - GPD Micro PC 2
+diff --git a/drivers/hwmon/gpd-fan.c b/drivers/hwmon/gpd-fan.c
+index b78a3aaa70ccf98a4641d93d45ce685476ec78df..3ebce80d0ad6e815114288299edaf0ad85fecbda 100644
+--- a/drivers/hwmon/gpd-fan.c
++++ b/drivers/hwmon/gpd-fan.c
+@@ -200,6 +200,14 @@ static const struct dmi_system_id dmi_table[] = {
+ 		},
+ 		.driver_data = &gpd_wm2_drvdata,
+ 	},
++	{
++		/* GPD Win Max 3 */
++		.matches = {
++			DMI_EXACT_MATCH(DMI_SYS_VENDOR, "GPD"),
++			DMI_EXACT_MATCH(DMI_PRODUCT_NAME, "G1638-01"),
++		},
++		.driver_data = &gpd_duo_drvdata,
++	},
+ 	{
+ 		// GPD Duo
+ 		.matches = {
+-- 
+2.56.0
+
