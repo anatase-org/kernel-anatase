@@ -74274,7 +74274,7 @@ Subject: platform/x86/amd: dptc: Add GPD Win Max 3 power profiles
  1 file changed, 22 insertions(+)
 
 diff --git a/drivers/platform/x86/amd/dptc.c b/drivers/platform/x86/amd/dptc.c
-index 866859c1923623b52804117f32a11d653e23fccf..375f809d600dc0da46f5229e056d118e2e21b73f 100644
+index 866859c1923623b52804117f32a11d653e23fccf..1c06cfb093995f7e404edafc783592a8715abdef 100644
 --- a/drivers/platform/x86/amd/dptc.c
 +++ b/drivers/platform/x86/amd/dptc.c
 @@ -206,6 +206,20 @@ static const struct dptc_device_limits limits_maxhh = {
@@ -74283,9 +74283,9 @@ index 866859c1923623b52804117f32a11d653e23fccf..375f809d600dc0da46f5229e056d118e
  
 +static const struct dptc_device_limits limits_win_max_3 = {
 +	.params = {
-+		[DPTC_PPT_PL1_SPL]  = {  1, 20, 40, 120, 120 },
-+		[DPTC_PPT_PL2_SPPT] = {  1, 20, 40, 120, 120 },
-+		[DPTC_PPT_PL3_FPPT] = {  1, 20, 40, 120, 120 },
++		[DPTC_PPT_PL1_SPL]  = {  1, 5, 25, 120, 120 },
++		[DPTC_PPT_PL2_SPPT] = {  1, 5, 27, 120, 120 },
++		[DPTC_PPT_PL3_FPPT] = {  1, 5, 40, 120, 120 },
 +		[DPTC_CPU_TEMP]     = { 60, 70, 95,  95, 100 },
 +	},
 +	.profiles = {
