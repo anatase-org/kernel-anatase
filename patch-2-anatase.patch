@@ -74365,14 +74365,14 @@ index b78a3aaa70ccf98a4641d93d45ce685476ec78df..3ebce80d0ad6e815114288299edaf0ad
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Antheas Kapenekakis <lkml@antheas.dev>
 Date: Fri, 11 Dec 2026 18:09:42 +0100
-Subject: gpiolib: acpi: Ignore touchpad wakeup on GPD G1638-01
+Subject: gpiolib: acpi: Ignore touchpad and touchscreen wakeup on GPD G1638-01
 
-Disabling wakeup for the HTIX5288 touchpad on the GPD Win Max 3
-prevents spurious resumes from s2idle. The ACPI DSDT declares its
-interrupt on GPIO 11 as wake-capable.
+The GPD Win Max 3 can wake unexpectedly from s2idle. Its ACPI DSDT
+declares wake-capable GPIO interrupts for the HTIX5288 touchpad on
+pin 11 and the GXTP7380 touchscreen on pin 89.
 
-Match the G1638-01 DMI product name and ignore wakeups from
-HTIX5288:00@11.
+Ignoring wakeups from both GPIOs fixed the reported issue. Match the
+G1638-01 DMI product name and add both entries to the wake ignore list.
 
 Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
 ---
@@ -74380,7 +74380,7 @@ Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
  1 file changed, 10 insertions(+)
 
 diff --git a/drivers/gpio/gpiolib-acpi-quirks.c b/drivers/gpio/gpiolib-acpi-quirks.c
-index a0116f004975ae3b220c0e7d122a6a523b306c56..ee67e289676da9cfb011dab374d74f6eb9ae78bf 100644
+index a0116f004975ae3b220c0e7d122a6a523b306c56..3478edbcd626174423ae0d5f9dff500c0b7ef7db 100644
 --- a/drivers/gpio/gpiolib-acpi-quirks.c
 +++ b/drivers/gpio/gpiolib-acpi-quirks.c
 @@ -329,6 +329,16 @@ static const struct dmi_system_id gpiolib_acpi_quirks[] __initconst = {
@@ -74388,13 +74388,13 @@ index a0116f004975ae3b220c0e7d122a6a523b306c56..ee67e289676da9cfb011dab374d74f6e
  		},
  	},
 +	{
-+		/* Spurious wakeups from the GPD Win Max 3 touchpad. */
++		/* Spurious wakeups from the GPD Win Max 3 touchpad and touchscreen. */
 +		.matches = {
 +			DMI_EXACT_MATCH(DMI_SYS_VENDOR, "GPD"),
 +			DMI_EXACT_MATCH(DMI_PRODUCT_NAME, "G1638-01"),
 +		},
 +		.driver_data = &(struct acpi_gpiolib_dmi_quirk) {
-+			.ignore_wake = "HTIX5288:00@11",
++			.ignore_wake = "HTIX5288:00@11,GXTP7380:00@89",
 +		},
 +	},
  	{
