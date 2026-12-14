@@ -74403,3 +74403,38 @@ index a0116f004975ae3b220c0e7d122a6a523b306c56..3478edbcd626174423ae0d5f9dff500c
 -- 
 2.56.0
 
+
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Antheas Kapenekakis <lkml@antheas.dev>
+Date: Mon, 14 Dec 2026 17:00:11 +0100
+Subject: platform/x86/amd: dptc: Add ONEXPLAYER F1 support
+
+Match the ONEXPLAYER F1 board and use the existing 30W limits and platform profiles. Its Ryzen 7 7840U is already in the supported SoC table.
+
+Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
+---
+ drivers/platform/x86/amd/dptc.c | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/drivers/platform/x86/amd/dptc.c b/drivers/platform/x86/amd/dptc.c
+index 1c06cfb093995f7e404edafc783592a8715abdef..0cb9bef30e0508a07756c781860c335b522c0a3e 100644
+--- a/drivers/platform/x86/amd/dptc.c
++++ b/drivers/platform/x86/amd/dptc.c
+@@ -424,6 +424,14 @@ static const struct dmi_system_id dptc_dmi_table[] = {
+ 		.driver_data = (void *)&limits_30w,
+ 	},
+ 	/* OneXPlayer (Intel variants filtered by SoC table) */
++	{
++		.ident = "ONEXPLAYER F1",
++		.matches = {
++			DMI_MATCH(DMI_BOARD_VENDOR, "ONE-NETBOOK"),
++			DMI_EXACT_MATCH(DMI_BOARD_NAME, "ONEXPLAYER F1"),
++		},
++		.driver_data = (void *)&limits_30w,
++	},
+ 	{
+ 		.ident = "ONEXPLAYER F1 OLED",
+ 		.matches = {
+-- 
+2.56.0
+

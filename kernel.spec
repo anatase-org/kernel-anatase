@@ -172,13 +172,13 @@ Summary: The Linux kernel
 %define specrpmversion 7.3.4
 %define specversion 7.3.4
 %define patchversion 7.3
-%define pkgrelease an21
+%define pkgrelease an22
 %define kversion 7
 %define tarfile_release 7.3.4
 # This is needed to do merge window version magic
 %define patchlevel 3
 # This allows pkg_release to have configurable %%{?dist} tag
-%define specrelease an21%{?buildid}%{?dist}
+%define specrelease an22%{?buildid}%{?dist}
 # This defines the kabi tarball version
 %define kabiversion 7.3.4
 
@@ -4946,7 +4946,8 @@ fi\
 #
 #
 %changelog
-* Sat Dec 12 2026 Antheas Kapenekakis <lkml@antheas.dev> [7.3.4-an21]
+* Mon Dec 14 2026 Antheas Kapenekakis <lkml@antheas.dev> [7.3.4-an22]
+- platform/x86/amd: dptc: Add ONEXPLAYER F1 support (Antheas Kapenekakis)
 - gpiolib: acpi: Ignore touchpad and touchscreen wakeup on GPD G1638-01 (Antheas Kapenekakis)
 - hwmon: (gpd-fan) Add GPD Win Max 3 support (Antheas Kapenekakis)
 - platform/x86/amd: dptc: Add GPD Win Max 3 power profiles (Antheas Kapenekakis)
