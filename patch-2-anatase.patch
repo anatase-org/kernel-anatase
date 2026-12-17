@@ -2733,10 +2733,10 @@ Signed-off-by: Cristian Ciocaltea <cristian.ciocaltea@collabora.com>
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/net/bluetooth/hci_sync.c b/net/bluetooth/hci_sync.c
-index a92a81846e9df9a1962e9da9b8b7705ec3d1ae24..3724bf8cd238dd3f9a9cdf87733b6ecdffb8fd47 100644
+index e78fb4b861ac0a0a90a1dceaffd98ed223c83370..8872df7016830e738397243723367a21e77a3170 100644
 --- a/net/bluetooth/hci_sync.c
 +++ b/net/bluetooth/hci_sync.c
-@@ -6558,7 +6558,7 @@ int hci_suspend_sync(struct hci_dev *hdev)
+@@ -6956,7 +6956,7 @@ int hci_suspend_sync(struct hci_dev *hdev)
  
  	if (hci_conn_count(hdev)) {
  		/* Soft disconnect everything (power off) */
@@ -2777,37 +2777,63 @@ switch
 Link: https://gitlab.steamos.cloud/holo-team/tasks/-/issues/1456
 Signed-off-by: Cristian Ciocaltea <cristian.ciocaltea@collabora.com>
 ---
- net/bluetooth/hci_sync.c | 10 ++++++++++
- 1 file changed, 10 insertions(+)
+ net/bluetooth/hci_sync.c | 27 +++++++++++++++------------
+ 1 file changed, 15 insertions(+), 12 deletions(-)
 
 diff --git a/net/bluetooth/hci_sync.c b/net/bluetooth/hci_sync.c
-index 3724bf8cd238dd3f9a9cdf87733b6ecdffb8fd47..9012620ed6550c07679416d76fb26a8891405515 100644
+index 8872df7016830e738397243723367a21e77a3170..5f3e4cebf6d68f4471e82e3ac2e4b3c3a2fbc9f7 100644
 --- a/net/bluetooth/hci_sync.c
 +++ b/net/bluetooth/hci_sync.c
-@@ -2866,6 +2866,7 @@ static u8 hci_update_accept_list_sync(struct hci_dev *hdev)
- 	struct bdaddr_list *b, *t;
+@@ -3148,7 +3148,6 @@ static u8 hci_update_accept_list_sync(struct hci_dev *hdev)
+ {
+ 	struct conn_params *params;
  	u8 num_entries = 0;
- 	bool pend_conn, pend_report;
-+	struct hci_conn_params *conn_params;
+-	bool pend_conn, pend_report;
+ 	bool resolve = true;
  	u8 filter_policy;
  	size_t i, n;
- 	int err;
-@@ -2954,6 +2955,15 @@ static u8 hci_update_accept_list_sync(struct hci_dev *hdev)
+@@ -3229,6 +3228,9 @@ static u8 hci_update_accept_list_sync(struct hci_dev *hdev)
+ 	}
+ 
+ 	for (i = 0; i < n; i++) {
++		struct hci_conn_params *pending;
++		bool keep;
++
+ 		rcu_read_lock();
+ 
+ 		if (hci_conn_hash_lookup_le(hdev, &params[i].addr,
+@@ -3237,19 +3239,20 @@ static u8 hci_update_accept_list_sync(struct hci_dev *hdev)
  			continue;
  		}
  
-+		/* During suspend, only wakeable devices can be in acceptlist */
-+		conn_params = hci_conn_params_lookup(hdev,&b->bdaddr,b->bdaddr_type);
-+		if (conn_params && hdev->suspended &&
-+		    !(conn_params->flags & HCI_CONN_FLAG_REMOTE_WAKEUP)) {
-+			hci_le_del_accept_list_sync(hdev, &b->bdaddr,
-+						    b->bdaddr_type);
-+			continue;
-+		}
+-		pend_conn = hci_pend_le_action_lookup(&hdev->pend_le_conns,
+-						      &params[i].addr,
+-						      params[i].addr_type);
+-		pend_report = hci_pend_le_action_lookup(
+-			&hdev->pend_le_reports, &params[i].addr,
+-			params[i].addr_type);
+-
++		pending = hci_pend_le_action_lookup(&hdev->pend_le_conns,
++						    &params[i].addr,
++						    params[i].addr_type);
++		if (!pending)
++			pending = hci_pend_le_action_lookup(
++				&hdev->pend_le_reports, &params[i].addr,
++				params[i].addr_type);
 +
- 		num_entries++;
- 	}
++		/* During suspend, keep only pending devices that can wake us. */
++		keep = pending && (!hdev->suspended ||
++				   (READ_ONCE(pending->flags) & HCI_CONN_FLAG_REMOTE_WAKEUP));
+ 		rcu_read_unlock();
  
+-		/* If the device is not likely to connect or report,
+-		 * remove it from the acceptlist.
+-		 */
+-		if (!pend_conn && !pend_report) {
++		if (!keep) {
+ 			hci_le_del_accept_list_sync(hdev, &params[i].addr,
+ 						    params[i].addr_type);
+ 			continue;
 -- 
 2.56.0
 
@@ -3003,7 +3029,7 @@ Subject: [HACK] Add 2s delay before enabling DP link for dock
  1 file changed, 9 insertions(+)
 
 diff --git a/drivers/gpu/drm/amd/display/dc/hwss/dce110/dce110_hwseq.c b/drivers/gpu/drm/amd/display/dc/hwss/dce110/dce110_hwseq.c
-index 328321961fba2699b274d26199d5fd400c459174..39ed5840023a04c62c175d19be7f2f34721a61ea 100644
+index f593aae34745ed177b3683b7ef32375df48a7ddf..6080b613210a41fe2931dc9c2443c1f26f9feca0 100644
 --- a/drivers/gpu/drm/amd/display/dc/hwss/dce110/dce110_hwseq.c
 +++ b/drivers/gpu/drm/amd/display/dc/hwss/dce110/dce110_hwseq.c
 @@ -97,6 +97,8 @@
@@ -3015,7 +3041,7 @@ index 328321961fba2699b274d26199d5fd400c459174..39ed5840023a04c62c175d19be7f2f34
  struct dce110_hw_seq_reg_offsets {
  	uint32_t crtc;
  };
-@@ -3533,6 +3535,13 @@ void dce110_enable_dp_link_output(
+@@ -3535,6 +3537,13 @@ void dce110_enable_dp_link_output(
  			link->dc->res_pool->dp_clock_source;
  	const struct link_hwss *link_hwss = get_link_hwss(link, link_res);
  	unsigned int i;
@@ -3141,10 +3167,10 @@ Signed-off-by: Cristian Ciocaltea <cristian.ciocaltea@collabora.com>
  1 file changed, 22 insertions(+), 2 deletions(-)
 
 diff --git a/drivers/gpu/drm/amd/display/dc/hwss/dce110/dce110_hwseq.c b/drivers/gpu/drm/amd/display/dc/hwss/dce110/dce110_hwseq.c
-index 39ed5840023a04c62c175d19be7f2f34721a61ea..07e1d729d53e0636300b8b81f154de493da31c1a 100644
+index 6080b613210a41fe2931dc9c2443c1f26f9feca0..cdf464d8f10dd81e03b1ee9b18b12f211d85571a 100644
 --- a/drivers/gpu/drm/amd/display/dc/hwss/dce110/dce110_hwseq.c
 +++ b/drivers/gpu/drm/amd/display/dc/hwss/dce110/dce110_hwseq.c
-@@ -2135,9 +2135,29 @@ void dce110_enable_accelerated_mode(struct dc *dc, struct dc_state *context)
+@@ -2134,9 +2134,29 @@ void dce110_enable_accelerated_mode(struct dc *dc, struct dc_state *context)
  				break;
  			}
  		}
@@ -3353,10 +3379,10 @@ Signed-off-by: Alex Deucher <alexander.deucher@amd.com>
  1 file changed, 6 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
-index 45a69bf43971fa6bd62aa4c65ae29efe1bfcf765..11decb75a126210c8de80d98d6e48019edd8e883 100644
+index e50c1bc0cad1c7d39f55a202aeef2428c380995a..a4a8f8de842de9ec0bae570a3d87b578aa4cba07 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
-@@ -3140,7 +3140,12 @@ static int amdgpu_dm_connector_get_modes(struct drm_connector *connector)
+@@ -3145,7 +3145,12 @@ static int amdgpu_dm_connector_get_modes(struct drm_connector *connector)
  		}
  	} else {
  		amdgpu_dm_connector_ddc_get_modes(connector, drm_edid);
@@ -3859,10 +3885,10 @@ Subject: PCI: Add ACI override to allow GPU passthrough in older motherboards
  2 files changed, 110 insertions(+)
 
 diff --git a/Documentation/admin-guide/kernel-parameters.txt b/Documentation/admin-guide/kernel-parameters.txt
-index 4e64219c8da4cbad471e22f0e8be091a0037e136..f01c15a1e105bf36d9842000b0726b8c65629ae7 100644
+index b92d84e33b551a3d2e878ea123e8358fc6e3d0f4..3c9a797cd7e089e2d8eb7ec86067bc133439f52b 100644
 --- a/Documentation/admin-guide/kernel-parameters.txt
 +++ b/Documentation/admin-guide/kernel-parameters.txt
-@@ -5102,6 +5102,14 @@ Kernel parameters
+@@ -5095,6 +5095,14 @@ Kernel parameters
  		nomsi		[MSI] If the PCI_MSI kernel config parameter is
  				enabled, this kernel boot option can be used to
  				disable the use of MSI interrupts system-wide.
@@ -3878,7 +3904,7 @@ index 4e64219c8da4cbad471e22f0e8be091a0037e136..f01c15a1e105bf36d9842000b0726b8c
  				Safety option to keep boot IRQs enabled. This
  				should never be necessary.
 diff --git a/drivers/pci/quirks.c b/drivers/pci/quirks.c
-index 7a6edccce002ce9f935f3d04d1bbb2fa2d402913..004fe8cdc4ecff64d0c82d5f535e7bc95d3cdf6a 100644
+index bd550bff795f897cc971fb6a3f6b70333daa8a37..4ef96b12c47456048ed0545881f41d4163835e4f 100644
 --- a/drivers/pci/quirks.c
 +++ b/drivers/pci/quirks.c
 @@ -5136,6 +5136,106 @@ static int  pci_quirk_wangxun_nic_acs(struct pci_dev *dev, u16 acs_flags)
@@ -4015,7 +4041,7 @@ Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
  1 file changed, 9 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/pci/quirks.c b/drivers/pci/quirks.c
-index 004fe8cdc4ecff64d0c82d5f535e7bc95d3cdf6a..98889e0bb8111534f2569ccd790da77a0cf1b20d 100644
+index 4ef96b12c47456048ed0545881f41d4163835e4f..780d2a438c8fbb832d7c737d0a04df8139601b82 100644
 --- a/drivers/pci/quirks.c
 +++ b/drivers/pci/quirks.c
 @@ -5136,6 +5136,7 @@ static int  pci_quirk_wangxun_nic_acs(struct pci_dev *dev, u16 acs_flags)
@@ -4421,7 +4447,7 @@ Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
  2 files changed, 3 insertions(+)
 
 diff --git a/drivers/hid/hid-ids.h b/drivers/hid/hid-ids.h
-index 3b19b742d4dd10dedd34719caebe4e626f6ff705..fcad1cc1d006fa71c83929ca01607b43395a2549 100644
+index 042421c8399b66903b5abc8ac0cf883a2576d0f9..f77c1552a7e5936504fa70b050f51b73f38ebc3a 100644
 --- a/drivers/hid/hid-ids.h
 +++ b/drivers/hid/hid-ids.h
 @@ -1123,6 +1123,7 @@
@@ -4984,7 +5010,7 @@ Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
  2 files changed, 20 insertions(+), 5 deletions(-)
 
 diff --git a/drivers/gpu/drm/i915/display/intel_dp.c b/drivers/gpu/drm/i915/display/intel_dp.c
-index 3152122e6aefe926e9ab128248dc2941da9958a6..c842b06690fb1d9e8de4ae1e1c92d4c0432b977a 100644
+index d79b6367cd57f696539fdfb6e6e65b0eb724b0a9..282ace7aa5077691d70188711caff9cd83303ab9 100644
 --- a/drivers/gpu/drm/i915/display/intel_dp.c
 +++ b/drivers/gpu/drm/i915/display/intel_dp.c
 @@ -5363,6 +5363,10 @@ void intel_dp_set_infoframes(struct intel_encoder *encoder,
@@ -5107,11 +5133,11 @@ index f1383764b7028f8391291842b60eff8b774a24b2..02073630d4b0dbfcb7c53c32fdf8afa0
  	}
  
 diff --git a/drivers/gpu/drm/i915/display/intel_quirks.c b/drivers/gpu/drm/i915/display/intel_quirks.c
-index 7d7db774d8c7b9e7f09c7d9a3e6fe89645ad6887..3ca0708457ed84b201c48ba869fc3565e76de99e 100644
+index 96eb9a40df9b956bfdd46a7563a373c04b02641c..ff2eb47b9e4847158643fa0d3e0c3bc180ad0b73 100644
 --- a/drivers/gpu/drm/i915/display/intel_quirks.c
 +++ b/drivers/gpu/drm/i915/display/intel_quirks.c
-@@ -100,6 +100,14 @@ static void quirk_disable_psr2(struct intel_display *display)
- 	drm_info(display->drm, "PSR2 support not currently available for this setup, applying disable PSR2 quirk\n");
+@@ -108,6 +108,14 @@ static void quirk_enable_dpcd_backlight(struct intel_dp *intel_dp)
+ 	drm_info(display->drm, "Applying Enable DPCD Backlight quirk\n");
  }
  
 +static void quirk_disable_psr_and_lobf(struct intel_display *display)
@@ -5125,7 +5151,7 @@ index 7d7db774d8c7b9e7f09c7d9a3e6fe89645ad6887..3ca0708457ed84b201c48ba869fc3565
  struct intel_quirk {
  	int device;
  	int subsystem_vendor;
-@@ -188,6 +196,18 @@ static const struct intel_dmi_quirk intel_dmi_quirks[] = {
+@@ -196,6 +204,18 @@ static const struct intel_dmi_quirk intel_dmi_quirks[] = {
  		},
  		.hook = quirk_no_pps_backlight_power_hook,
  	},
@@ -5145,13 +5171,13 @@ index 7d7db774d8c7b9e7f09c7d9a3e6fe89645ad6887..3ca0708457ed84b201c48ba869fc3565
  
  static struct intel_quirk intel_quirks[] = {
 diff --git a/drivers/gpu/drm/i915/display/intel_quirks.h b/drivers/gpu/drm/i915/display/intel_quirks.h
-index 970a4fe52fafca976259ad823a7bfa218c8581db..b70e7ea42a70e794a391c87b2582e8d862e6a974 100644
+index 4996419ae76bd75ce08da43f7f9e64e668120603..7c3e197b9e230d296274cfc644ec25bc7094bc26 100644
 --- a/drivers/gpu/drm/i915/display/intel_quirks.h
 +++ b/drivers/gpu/drm/i915/display/intel_quirks.h
-@@ -23,6 +23,7 @@ enum intel_quirk_id {
- 	QUIRK_EDP_LIMIT_RATE_HBR2,
+@@ -24,6 +24,7 @@ enum intel_quirk_id {
  	QUIRK_DISABLE_EDP_PANEL_REPLAY,
  	QUIRK_DISABLE_PSR2,
+ 	QUIRK_ENABLE_DPCD_BACKLIGHT,
 +	QUIRK_DISABLE_LOBF,
  };
  
@@ -25626,10 +25652,10 @@ Co-developed-by: linh1987
  1 file changed, 10 insertions(+)
 
 diff --git a/sound/hda/codecs/realtek/alc269.c b/sound/hda/codecs/realtek/alc269.c
-index 68650004ce0f96b010caa6bd9c9fc2d5ad08ed96..290afb11dbe531e50ad4e1b34990a4699b288222 100644
+index dccd6761b12a58e0ead1667e4a0214a48071b59b..e72852cdad8a039ce30117df0f7ce580079174ed 100644
 --- a/sound/hda/codecs/realtek/alc269.c
 +++ b/sound/hda/codecs/realtek/alc269.c
-@@ -4081,6 +4081,7 @@ enum {
+@@ -4137,6 +4137,7 @@ enum {
  	ALC269VB_FIXUP_ASUS_ZENBOOK,
  	ALC269VB_FIXUP_ASUS_ZENBOOK_UX31A,
  	ALC269VB_FIXUP_ASUS_MIC_NO_PRESENCE,
@@ -25637,7 +25663,7 @@ index 68650004ce0f96b010caa6bd9c9fc2d5ad08ed96..290afb11dbe531e50ad4e1b34990a469
  	ALC269_FIXUP_LIMIT_INT_MIC_BOOST_MUTE_LED,
  	ALC269VB_FIXUP_ORDISSIMO_EVE2,
  	ALC283_FIXUP_CHROME_BOOK,
-@@ -4985,6 +4986,13 @@ static const struct hda_fixup alc269_fixups[] = {
+@@ -5045,6 +5046,13 @@ static const struct hda_fixup alc269_fixups[] = {
  		.chained = true,
  		.chain_id = ALC269_FIXUP_HEADSET_MIC
  	},
@@ -25651,15 +25677,15 @@ index 68650004ce0f96b010caa6bd9c9fc2d5ad08ed96..290afb11dbe531e50ad4e1b34990a469
  	[ALC269_FIXUP_LIMIT_INT_MIC_BOOST_MUTE_LED] = {
  		.type = HDA_FIXUP_FUNC,
  		.v.func = alc269_fixup_limit_int_mic_boost,
-@@ -8446,6 +8454,7 @@ static const struct hda_quirk alc269_fixup_tbl[] = {
- 	SND_PCI_QUIRK(0x1f4c, 0xb020, "Minisforum AI X1 Pro",
+@@ -8546,6 +8554,7 @@ static const struct hda_quirk alc269_fixup_tbl[] = {
  		      ALC245_FIXUP_MINISFORUM_JACK_DETECT),
- 	SND_PCI_QUIRK(0x1f4c, 0xe001, "Minisforum V3 (SE)", ALC245_FIXUP_BASS_HP_DAC),
+ 	SND_PCI_QUIRK(0x1f4c, 0xe001, "Minisforum V3 (SE)",
+ 		      ALC245_FIXUP_MINISFORUM_V3_MIC_NO_PRESENCE),
 +	SND_PCI_QUIRK(0x1f66, 0x0103, "AYANEO AIR 1S", ALC269VB_FIXUP_AYANEO_SPKR_PIN_FIX),
  	SND_PCI_QUIRK(0x1f66, 0x0105, "Ayaneo Portable Game Player", ALC287_FIXUP_CS35L41_I2C_2),
  	SND_PCI_QUIRK(0x2014, 0x800a, "Positivo ARN50", ALC269_FIXUP_LIMIT_INT_MIC_BOOST),
  	SND_PCI_QUIRK(0x2039, 0x0001, "Inspur S14-G1", ALC295_FIXUP_CHROME_BOOK),
-@@ -8598,6 +8607,7 @@ static const struct hda_model_fixup alc269_fixup_models[] = {
+@@ -8698,6 +8707,7 @@ static const struct hda_model_fixup alc269_fixup_models[] = {
  	{.id = ALC269VB_FIXUP_ASUS_ZENBOOK, .name = "asus-zenbook"},
  	{.id = ALC269VB_FIXUP_ASUS_ZENBOOK_UX31A, .name = "asus-zenbook-ux31a"},
  	{.id = ALC269VB_FIXUP_ORDISSIMO_EVE2, .name = "ordissimo"},
@@ -25683,10 +25709,10 @@ Co-developed-by: Bouke Sybren Haarsma <boukehaarsma23@gmail.com>
  1 file changed, 49 insertions(+)
 
 diff --git a/sound/hda/codecs/realtek/alc269.c b/sound/hda/codecs/realtek/alc269.c
-index 290afb11dbe531e50ad4e1b34990a4699b288222..60f4d109920576d296fe3e31ea9306130bc66cce 100644
+index e72852cdad8a039ce30117df0f7ce580079174ed..31f5877baa2d15de6268fb75d76deec56a1e04e3 100644
 --- a/sound/hda/codecs/realtek/alc269.c
 +++ b/sound/hda/codecs/realtek/alc269.c
-@@ -2945,6 +2945,20 @@ static void alc294_gx502_toggle_output(struct hda_codec *codec,
+@@ -2954,6 +2954,20 @@ static void alc294_gx502_toggle_output(struct hda_codec *codec,
  		alc_write_coef_idx(codec, 0x10, 0x0a20);
  }
  
@@ -25707,7 +25733,7 @@ index 290afb11dbe531e50ad4e1b34990a4699b288222..60f4d109920576d296fe3e31ea930613
  static void alc294_fixup_gx502_hp(struct hda_codec *codec,
  					const struct hda_fixup *fix, int action)
  {
-@@ -4067,6 +4081,8 @@ enum {
+@@ -4123,6 +4137,8 @@ enum {
  	ALC269_FIXUP_DELL4_MIC_NO_PRESENCE,
  	ALC269_FIXUP_DELL4_MIC_NO_PRESENCE_QUIET,
  	ALC269_FIXUP_HEADSET_MODE,
@@ -25716,8 +25742,8 @@ index 290afb11dbe531e50ad4e1b34990a4699b288222..60f4d109920576d296fe3e31ea930613
  	ALC269_FIXUP_HEADSET_MODE_NO_HP_MIC,
  	ALC269_FIXUP_ASPIRE_HEADSET_MIC,
  	ALC269_FIXUP_ASUS_X101_FUNC,
-@@ -4394,6 +4410,30 @@ enum {
- 	ALC256_FIXUP_IPASON_SMARTBOOK_S1,
+@@ -4454,6 +4470,30 @@ enum {
+ 	ALC245_FIXUP_MINISFORUM_V3_MIC_NO_PRESENCE,
  };
  
 +/* A special fixup for AYN and AYANEO handhelds as both
@@ -25747,7 +25773,7 @@ index 290afb11dbe531e50ad4e1b34990a4699b288222..60f4d109920576d296fe3e31ea930613
  /* A special fixup for Lenovo C940 and Yoga Duet 7;
   * both have the very same PCI SSID, and we need to apply different fixups
   * depending on the codec ID
-@@ -5832,6 +5872,14 @@ static const struct hda_fixup alc269_fixups[] = {
+@@ -5903,6 +5943,14 @@ static const struct hda_fixup alc269_fixups[] = {
  			{ 0x1b, 0x90170152 } /* use as internal speaker (back) */
  		}
  	},
@@ -25762,10 +25788,10 @@ index 290afb11dbe531e50ad4e1b34990a4699b288222..60f4d109920576d296fe3e31ea930613
  	[ALC299_FIXUP_PREDATOR_SPK] = {
  		.type = HDA_FIXUP_PINS,
  		.v.pins = (const struct hda_pintbl[]) {
-@@ -8454,6 +8502,7 @@ static const struct hda_quirk alc269_fixup_tbl[] = {
- 	SND_PCI_QUIRK(0x1f4c, 0xb020, "Minisforum AI X1 Pro",
+@@ -8554,6 +8602,7 @@ static const struct hda_quirk alc269_fixup_tbl[] = {
  		      ALC245_FIXUP_MINISFORUM_JACK_DETECT),
- 	SND_PCI_QUIRK(0x1f4c, 0xe001, "Minisforum V3 (SE)", ALC245_FIXUP_BASS_HP_DAC),
+ 	SND_PCI_QUIRK(0x1f4c, 0xe001, "Minisforum V3 (SE)",
+ 		      ALC245_FIXUP_MINISFORUM_V3_MIC_NO_PRESENCE),
 +	SND_PCI_QUIRK(0x1f66, 0x0101, "AYANEO 2/GEEK/Ayn MiniPro", ALC269_FIXUP_DMI_MATCH),
  	SND_PCI_QUIRK(0x1f66, 0x0103, "AYANEO AIR 1S", ALC269VB_FIXUP_AYANEO_SPKR_PIN_FIX),
  	SND_PCI_QUIRK(0x1f66, 0x0105, "Ayaneo Portable Game Player", ALC287_FIXUP_CS35L41_I2C_2),
@@ -26173,10 +26199,10 @@ Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
  2 files changed, 12 insertions(+)
 
 diff --git a/drivers/hid/hid-asus.c b/drivers/hid/hid-asus.c
-index 7dc6417fe2622aa9e4b68dd6742e61f72f0ed9d3..ed27ecfc53ff68d87c4534579468b610e4c0ef41 100644
+index baa8589d45ae21a2c1af64e0f845f6246b11720f..8870ec75220730592287ff42c2e5d03023f5b976 100644
 --- a/drivers/hid/hid-asus.c
 +++ b/drivers/hid/hid-asus.c
-@@ -1733,6 +1733,15 @@ static const struct hid_device_id asus_devices[] = {
+@@ -1757,6 +1757,15 @@ static const struct hid_device_id asus_devices[] = {
  	{ HID_DEVICE(BUS_USB, HID_GROUP_GENERIC,
  		USB_VENDOR_ID_ASUSTEK, USB_DEVICE_ID_ASUSTEK_ROG_Z13_FOLIO),
  	  QUIRK_USE_KBD_BACKLIGHT | QUIRK_ROG_NKEY_KEYBOARD },
@@ -26193,7 +26219,7 @@ index 7dc6417fe2622aa9e4b68dd6742e61f72f0ed9d3..ed27ecfc53ff68d87c4534579468b610
  		USB_VENDOR_ID_ASUSTEK, USB_DEVICE_ID_ASUSTEK_T101HA_KEYBOARD) },
  	{ }
 diff --git a/drivers/hid/hid-ids.h b/drivers/hid/hid-ids.h
-index fcad1cc1d006fa71c83929ca01607b43395a2549..117220760d99f211c4934c2059b81e8bff5825b3 100644
+index f77c1552a7e5936504fa70b050f51b73f38ebc3a..2fc5c57d6d3196f9c5e72c07542f5db2569a608f 100644
 --- a/drivers/hid/hid-ids.h
 +++ b/drivers/hid/hid-ids.h
 @@ -235,6 +235,9 @@
@@ -26240,7 +26266,7 @@ index aeb461b1644dd9ec4daf949d94638a23c73c2c7f..fe4cb1e50590004e36aa53079d6554d5
  
  static struct quirk_entry quirk_asus_z13 = {
 diff --git a/drivers/platform/x86/asus-wmi.c b/drivers/platform/x86/asus-wmi.c
-index e4f8636f64623e987e7772a0bd68f0e212fc1d40..16e58d8a56aa8dfc0821cbad8afdb75325458ff5 100644
+index 53d694bffc61848f0d841597328d9230e53408f4..c48a4b7a1fb78b1413e87e613dcc7ab7d726e8de 100644
 --- a/drivers/platform/x86/asus-wmi.c
 +++ b/drivers/platform/x86/asus-wmi.c
 @@ -2160,7 +2160,9 @@ static int asus_wmi_led_init(struct asus_wmi *asus)
@@ -26280,7 +26306,7 @@ Subject: asus-wmi: do not reset battery capacity on restart
  1 file changed, 26 deletions(-)
 
 diff --git a/drivers/platform/x86/asus-wmi.c b/drivers/platform/x86/asus-wmi.c
-index 16e58d8a56aa8dfc0821cbad8afdb75325458ff5..d86a81f99ddcdc0fcb2bfd4f420b65469843d1d9 100644
+index c48a4b7a1fb78b1413e87e613dcc7ab7d726e8de..681dd0dd0d190c376884c6be31efa2a98008d8ab 100644
 --- a/drivers/platform/x86/asus-wmi.c
 +++ b/drivers/platform/x86/asus-wmi.c
 @@ -1631,8 +1631,6 @@ static DEVICE_ATTR_RW(charge_control_end_threshold);
@@ -26720,7 +26746,7 @@ index f5aefba8b191fe974e55669e1d848e022c5b46e0..8b48f999e0e96f8bf04c93220cd8b00f
  }
  
 diff --git a/include/linux/acpi.h b/include/linux/acpi.h
-index ddacac81209473cfc5fc83047a0de91c07ceb7b5..44fa32363a73846fd5b1f8683d74d89166866f93 100644
+index f7e3efd328f795b9db3f84321bcc2cbe2ceb82eb..92b6370aab15e0365ed16cc0968fbaaf9b6fb96c 100644
 --- a/include/linux/acpi.h
 +++ b/include/linux/acpi.h
 @@ -1213,6 +1213,7 @@ struct acpi_s2idle_dev_ops {
@@ -26820,7 +26846,7 @@ index fe4cb1e50590004e36aa53079d6554d5dc5b6aa0..4f857c66a7c3cae2019dccd9df1db647
  };
  
 diff --git a/drivers/platform/x86/asus-wmi.c b/drivers/platform/x86/asus-wmi.c
-index d86a81f99ddcdc0fcb2bfd4f420b65469843d1d9..8298d414b58d17189ac11a1a1c68590cd7a4f509 100644
+index 681dd0dd0d190c376884c6be31efa2a98008d8ab..6e4b2887bbcee990355b54972ea2ca87f46f0728 100644
 --- a/drivers/platform/x86/asus-wmi.c
 +++ b/drivers/platform/x86/asus-wmi.c
 @@ -341,6 +341,8 @@ struct asus_wmi {
@@ -26832,7 +26858,7 @@ index d86a81f99ddcdc0fcb2bfd4f420b65469843d1d9..8298d414b58d17189ac11a1a1c68590c
  };
  
  /* Global to allow setting externally without requiring driver data */
-@@ -5140,6 +5142,12 @@ static int asus_wmi_add(struct platform_device *pdev)
+@@ -5172,6 +5174,12 @@ static int asus_wmi_add(struct platform_device *pdev)
  	if (err)
  		goto fail_platform;
  
@@ -26845,7 +26871,7 @@ index d86a81f99ddcdc0fcb2bfd4f420b65469843d1d9..8298d414b58d17189ac11a1a1c68590c
  	if (use_ally_mcu_hack == ASUS_WMI_ALLY_MCU_HACK_INIT) {
  		if (acpi_has_method(NULL, ASUS_USB0_PWR_EC0_CSEE)
  					&& dmi_check_system(asus_rog_ally_device))
-@@ -5298,6 +5306,8 @@ static int asus_wmi_add(struct platform_device *pdev)
+@@ -5330,6 +5338,8 @@ static int asus_wmi_add(struct platform_device *pdev)
  fail_sysfs:
  fail_platform_profile_setup:
  fail_fan_boost_mode:
@@ -26854,7 +26880,7 @@ index d86a81f99ddcdc0fcb2bfd4f420b65469843d1d9..8298d414b58d17189ac11a1a1c68590c
  fail_platform:
  	kfree(asus);
  	return err;
-@@ -5321,6 +5331,8 @@ static void asus_wmi_remove(struct platform_device *device)
+@@ -5353,6 +5363,8 @@ static void asus_wmi_remove(struct platform_device *device)
  	asus_fan_set_auto(asus);
  	throttle_thermal_policy_set_default(asus);
  	asus_wmi_battery_exit(asus);
@@ -26917,7 +26943,7 @@ Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
  1 file changed, 3 insertions(+), 108 deletions(-)
 
 diff --git a/drivers/hid/hid-asus.c b/drivers/hid/hid-asus.c
-index ed27ecfc53ff68d87c4534579468b610e4c0ef41..70382927d7de8e2d0abb6ba9a06f47c45ff6f6b0 100644
+index 8870ec75220730592287ff42c2e5d03023f5b976..be1619a26d933e1531061fd49cb97ab830d0679e 100644
 --- a/drivers/hid/hid-asus.c
 +++ b/drivers/hid/hid-asus.c
 @@ -51,10 +51,6 @@ MODULE_DESCRIPTION("Asus HID Keyboard and TouchPad");
@@ -26941,7 +26967,7 @@ index ed27ecfc53ff68d87c4534579468b610e4c0ef41..70382927d7de8e2d0abb6ba9a06f47c4
  #define QUIRK_FILTER_CAMERA_COMPANION	BIT(15)
  
  #define I2C_KEYBOARD_QUIRKS			(QUIRK_FIX_NOTEBOOK_REPORT | \
-@@ -833,97 +828,6 @@ static void asus_worker_stop(struct asus_worker *worker)
+@@ -857,97 +852,6 @@ static void asus_worker_stop(struct asus_worker *worker)
  	cancel_work_sync(&worker->work);
  }
  
@@ -27039,7 +27065,7 @@ index ed27ecfc53ff68d87c4534579468b610e4c0ef41..70382927d7de8e2d0abb6ba9a06f47c4
  static bool asus_has_report_id(struct hid_device *hdev, u16 report_id)
  {
  	struct hid_report *report;
-@@ -942,8 +846,6 @@ static bool asus_has_report_id(struct hid_device *hdev, u16 report_id)
+@@ -966,8 +870,6 @@ static bool asus_has_report_id(struct hid_device *hdev, u16 report_id)
  static int asus_kbd_register_leds(struct hid_device *hdev)
  {
  	struct asus_drvdata *drvdata = hid_get_drvdata(hdev);
@@ -27048,7 +27074,7 @@ index ed27ecfc53ff68d87c4534579468b610e4c0ef41..70382927d7de8e2d0abb6ba9a06f47c4
  	unsigned char kbd_func;
  	int ret;
  
-@@ -962,13 +864,6 @@ static int asus_kbd_register_leds(struct hid_device *hdev)
+@@ -986,13 +888,6 @@ static int asus_kbd_register_leds(struct hid_device *hdev)
  			return ret;
  	}
  
@@ -27062,7 +27088,7 @@ index ed27ecfc53ff68d87c4534579468b610e4c0ef41..70382927d7de8e2d0abb6ba9a06f47c4
  	drvdata->listener.brightness_set = asus_kbd_backlight_set;
  	ret = asus_hid_register_listener(&drvdata->listener);
  	if (ret < 0) {
-@@ -1700,10 +1595,10 @@ static const struct hid_device_id asus_devices[] = {
+@@ -1724,10 +1619,10 @@ static const struct hid_device_id asus_devices[] = {
  	  QUIRK_USE_KBD_BACKLIGHT | QUIRK_ROG_NKEY_KEYBOARD },
  	{ HID_USB_DEVICE(USB_VENDOR_ID_ASUSTEK,
  	    USB_DEVICE_ID_ASUSTEK_ROG_NKEY_ALLY),
@@ -27116,7 +27142,7 @@ Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
  2 files changed, 132 deletions(-)
 
 diff --git a/drivers/platform/x86/asus-wmi.c b/drivers/platform/x86/asus-wmi.c
-index 8298d414b58d17189ac11a1a1c68590cd7a4f509..006faecca87aadc13c92ccb4fc762003f8f0fc2b 100644
+index 6e4b2887bbcee990355b54972ea2ca87f46f0728..4b58282bbdbc94879859ddab972d2fdeb5305ff4 100644
 --- a/drivers/platform/x86/asus-wmi.c
 +++ b/drivers/platform/x86/asus-wmi.c
 @@ -142,33 +142,10 @@ module_param(fnlock_default, bool, 0444);
@@ -27207,7 +27233,7 @@ index 8298d414b58d17189ac11a1a1c68590cd7a4f509..006faecca87aadc13c92ccb4fc762003
  #if IS_ENABLED(CONFIG_ASUS_WMI_DEPRECATED_ATTRS)
  static ssize_t mcu_powersave_show(struct device *dev,
  				   struct device_attribute *attr, char *buf)
-@@ -5148,21 +5085,6 @@ static int asus_wmi_add(struct platform_device *pdev)
+@@ -5180,21 +5117,6 @@ static int asus_wmi_add(struct platform_device *pdev)
  		acpi_register_lps0_dev(&asus->s2idle_dev_ops);
  	}
  
@@ -27229,7 +27255,7 @@ index 8298d414b58d17189ac11a1a1c68590cd7a4f509..006faecca87aadc13c92ccb4fc762003
  	/* ensure defaults for tunables */
  #if IS_ENABLED(CONFIG_ASUS_WMI_DEPRECATED_ATTRS)
  	asus->ppt_pl2_sppt = 5;
-@@ -5420,51 +5342,10 @@ static int asus_hotk_restore(struct device *device)
+@@ -5452,51 +5374,10 @@ static int asus_hotk_restore(struct device *device)
  	return 0;
  }
  
@@ -27281,7 +27307,7 @@ index 8298d414b58d17189ac11a1a1c68590cd7a4f509..006faecca87aadc13c92ccb4fc762003
  };
  
  /* Registration ***************************************************************/
-@@ -5491,11 +5372,7 @@ static int asus_wmi_probe(struct platform_device *pdev)
+@@ -5523,11 +5404,7 @@ static int asus_wmi_probe(struct platform_device *pdev)
  			return ret;
  	}
  
@@ -27293,7 +27319,7 @@ index 8298d414b58d17189ac11a1a1c68590cd7a4f509..006faecca87aadc13c92ccb4fc762003
  
  	return ret;
  }
-@@ -5532,7 +5409,6 @@ EXPORT_SYMBOL_GPL(asus_wmi_register_driver);
+@@ -5564,7 +5441,6 @@ EXPORT_SYMBOL_GPL(asus_wmi_register_driver);
  void asus_wmi_unregister_driver(struct asus_wmi_driver *driver)
  {
  	guard(mutex)(&register_mutex);
@@ -27302,10 +27328,10 @@ index 8298d414b58d17189ac11a1a1c68590cd7a4f509..006faecca87aadc13c92ccb4fc762003
  	platform_device_unregister(driver->platform_device);
  	platform_driver_unregister(&driver->platform_driver);
 diff --git a/include/linux/platform_data/x86/asus-wmi.h b/include/linux/platform_data/x86/asus-wmi.h
-index b5ed8c83ace1c4989786a93188f8c332d933d110..5c0369f55110751d9be01eb4192b97b9a7d3479f 100644
+index 289be6ac7335f7ace783023a9a8681622807b5af..24246ad39ac122d15d59a87029eb67edd3c13b92 100644
 --- a/include/linux/platform_data/x86/asus-wmi.h
 +++ b/include/linux/platform_data/x86/asus-wmi.h
-@@ -195,8 +195,6 @@ enum asus_hid_event {
+@@ -196,8 +196,6 @@ enum asus_hid_event {
  #define ASUS_EV_MAX_BRIGHTNESS 3
  
  #if IS_REACHABLE(CONFIG_ASUS_WMI)
@@ -27314,7 +27340,7 @@ index b5ed8c83ace1c4989786a93188f8c332d933d110..5c0369f55110751d9be01eb4192b97b9
  int asus_wmi_get_devstate_dsts(u32 dev_id, u32 *retval);
  int asus_wmi_set_devstate(u32 dev_id, u32 ctrl_param, u32 *retval);
  int asus_wmi_evaluate_method(u32 method_id, u32 arg0, u32 arg1, u32 *retval);
-@@ -205,12 +203,6 @@ void asus_hid_unregister_listener(struct asus_hid_listener *cdev);
+@@ -206,12 +204,6 @@ void asus_hid_unregister_listener(struct asus_hid_listener *cdev);
  int asus_hid_event(enum asus_hid_event event);
  bool asus_wmi_custom_fan_curve_is_enabled(void);
  #else
@@ -28287,10 +28313,10 @@ Subject: add s2idle quirk for gpd win as well
  1 file changed, 3 insertions(+)
 
 diff --git a/drivers/platform/x86/amd/pmc/pmc.c b/drivers/platform/x86/amd/pmc/pmc.c
-index f93c35efeaa0012591954be472a726ee1d6a915b..91a073c1ce53430fb65588e7d5c7d64641db7d83 100644
+index c2ca56ef3d4ee6da8a619583453d078c46db12db..164765c888b15bd17c5120bb21d01617d274f3d9 100644
 --- a/drivers/platform/x86/amd/pmc/pmc.c
 +++ b/drivers/platform/x86/amd/pmc/pmc.c
-@@ -919,6 +919,9 @@ static int amd_pmc_probe(struct platform_device *pdev)
+@@ -918,6 +918,9 @@ static int amd_pmc_probe(struct platform_device *pdev)
  
  	platform_set_drvdata(pdev, dev);
  	if (IS_ENABLED(CONFIG_SUSPEND)) {
@@ -28423,7 +28449,7 @@ Subject: hid-asus: propagate fan events to userspace
  1 file changed, 16 deletions(-)
 
 diff --git a/drivers/hid/hid-asus.c b/drivers/hid/hid-asus.c
-index 70382927d7de8e2d0abb6ba9a06f47c45ff6f6b0..8527708b5e12e1b5fc886fe9b4250d1445cac530 100644
+index be1619a26d933e1531061fd49cb97ab830d0679e..7a43b36722353ffa9e66ff31ba7fbc43a52abe00 100644
 --- a/drivers/hid/hid-asus.c
 +++ b/drivers/hid/hid-asus.c
 @@ -508,22 +508,6 @@ static int asus_raw_event(struct hid_device *hdev,
@@ -28466,10 +28492,10 @@ for the platform (should NOOP though).
  1 file changed, 6 deletions(-)
 
 diff --git a/drivers/hid/hid-asus.c b/drivers/hid/hid-asus.c
-index 8527708b5e12e1b5fc886fe9b4250d1445cac530..8687252331eaa15fd8e58763d1e1d9c7c9583a7a 100644
+index 7a43b36722353ffa9e66ff31ba7fbc43a52abe00..b941462ca840f4d2b7c3f1dec9de63679faa26bf 100644
 --- a/drivers/hid/hid-asus.c
 +++ b/drivers/hid/hid-asus.c
-@@ -1577,12 +1577,6 @@ static const struct hid_device_id asus_devices[] = {
+@@ -1601,12 +1601,6 @@ static const struct hid_device_id asus_devices[] = {
  	{ HID_USB_DEVICE(USB_VENDOR_ID_ASUSTEK,
  	    USB_DEVICE_ID_ASUSTEK_ROG_Z13_LIGHTBAR),
  	  QUIRK_USE_KBD_BACKLIGHT | QUIRK_ROG_NKEY_KEYBOARD },
@@ -28902,7 +28928,7 @@ Signed-off-by: Mark Brown <broonie@kernel.org>
  3 files changed, 195 insertions(+), 137 deletions(-)
 
 diff --git a/sound/soc/codecs/rt721-sdca-sdw.c b/sound/soc/codecs/rt721-sdca-sdw.c
-index 910583162d3e5d16ae4e93322254d021ca1928fe..0ebb5688f84837645435dd91a484b4ab46b0a42d 100644
+index c65e4d1369c92e5dcd935f7a7d523108f601902f..d3340c21e8ce6a12a42d7cc9a9745464ecf84e22 100644
 --- a/sound/soc/codecs/rt721-sdca-sdw.c
 +++ b/sound/soc/codecs/rt721-sdca-sdw.c
 @@ -25,16 +25,22 @@ static bool rt721_sdca_readable_register(struct device *dev, unsigned int reg)
@@ -29929,7 +29955,7 @@ index b3a729d32df1b46d93d68728025dcff477ce2d1a..57244b243c621a46e15ba193786f87df
  	select REGMAP_SOUNDWIRE_MBQ
  
 diff --git a/sound/soc/codecs/rt721-sdca-sdw.c b/sound/soc/codecs/rt721-sdca-sdw.c
-index 0ebb5688f84837645435dd91a484b4ab46b0a42d..a8e539554b12c1fb205d8ce1b359b476d95a78f3 100644
+index d3340c21e8ce6a12a42d7cc9a9745464ecf84e22..8b20f325eae3c56a087835376a948a78ba5295d0 100644
 --- a/sound/soc/codecs/rt721-sdca-sdw.c
 +++ b/sound/soc/codecs/rt721-sdca-sdw.c
 @@ -39,6 +39,14 @@ static bool rt721_sdca_readable_register(struct device *dev, unsigned int reg)
@@ -29962,7 +29988,7 @@ index 0ebb5688f84837645435dd91a484b4ab46b0a42d..a8e539554b12c1fb205d8ce1b359b476
  	case SDW_SDCA_CTL(FUNC_NUM_AMP, RT721_SDCA_ENT0,
  		RT721_SDCA_CTL_FUNC_STATUS, 0):
  		return true;
-@@ -566,3 +582,4 @@ module_sdw_driver(rt721_sdca_sdw_driver);
+@@ -564,3 +580,4 @@ module_sdw_driver(rt721_sdca_sdw_driver);
  MODULE_DESCRIPTION("ASoC RT721 SDCA SDW driver");
  MODULE_AUTHOR("Jack Yu <jack.yu@realtek.com>");
  MODULE_LICENSE("GPL");
@@ -34373,7 +34399,7 @@ Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
  1 file changed, 8 insertions(+)
 
 diff --git a/drivers/hwmon/gpd-fan.c b/drivers/hwmon/gpd-fan.c
-index ed212615b2fe99f56a6f924ca7e528023600e4de..b78a3aaa70ccf98a4641d93d45ce685476ec78df 100644
+index b3b75f99f58836850cad14fd1d9516d35974564d..7e8b4b07085c62ed7ed9f50084ff66bab1181473 100644
 --- a/drivers/hwmon/gpd-fan.c
 +++ b/drivers/hwmon/gpd-fan.c
 @@ -155,6 +155,14 @@ static const struct dmi_system_id dmi_table[] = {
@@ -36308,7 +36334,7 @@ Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
-index 69278026c9355afea9e491f3d67452cf761c831c..75b329cf43f0d693b1cd241c4936d75830fa6e56 100644
+index a5b9451ecaeca5874a2678795f4003432a22c7fd..4948389c800be28febc7abfc488479ec68087cb1 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
 @@ -3198,7 +3198,7 @@ static int __init amdgpu_init(void)
@@ -36441,10 +36467,10 @@ index c13f68ab7f6e050c9a65172be3c10889c6860b42..2a2bbb7ffeb3948358efc31ed47f9ba5
  		pm_pr_dbg("Checking hibernation image\n");
  		error = swsusp_check(false);
 diff --git a/kernel/power/suspend.c b/kernel/power/suspend.c
-index 57c44268698f7fa02fa20feb47abb5bfb49906b5..344dbb5599382d8d2c894844dcffed516dcf5e23 100644
+index 32c055df02da7d34c9cb84d290e3be7705e2f0b0..dd825149d3c1521b3766172705c8af5a795ff75c 100644
 --- a/kernel/power/suspend.c
 +++ b/kernel/power/suspend.c
-@@ -386,14 +386,20 @@ static int suspend_prepare(suspend_state_t state)
+@@ -390,14 +390,20 @@ static int suspend_prepare(suspend_state_t state)
  	trace_suspend_resume(TPS("freeze_processes"), 0, true);
  	error = suspend_freeze_processes();
  	trace_suspend_resume(TPS("freeze_processes"), 0, false);
@@ -36496,7 +36522,7 @@ Signed-off-by: Mario Limonciello <mario.limonciello@amd.com>
  1 file changed, 12 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_device.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_device.c
-index 5b72e4afb650fe2e102edc2d16cc709e2d8cbb7c..6f11cbac18f179b767ae6ead8c796e641b2d6a29 100644
+index 948886fffb4ad0b2f1dda1c627de6e3932f1270e..fc4ba4fd3bd925f5154c391d5dee66487894f84a 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_device.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_device.c
 @@ -4454,10 +4454,21 @@ static int amdgpu_device_pm_notifier(struct notifier_block *nb, unsigned long mo
@@ -36574,7 +36600,7 @@ index 8bfaaa45e0b951da244a12b996914c09f0919dc1..b87fc37c3d3ef87e7a1cae6e48eaf711
  			return evdev_ungrab(evdev, client);
  
 diff --git a/drivers/input/input.c b/drivers/input/input.c
-index 6c45a158047f2653e9a6d1d9f6b8c8a14f239d3e..387ff343225fbcbac2909efca267353fd1a23c72 100644
+index 2f0fa8ebee857aae1b27e0c9c58463d6876c34fa..ae4f2cced40b6e5471011c3f39daba63b81d6ed3 100644
 --- a/drivers/input/input.c
 +++ b/drivers/input/input.c
 @@ -509,29 +509,6 @@ void input_copy_abs(struct input_dev *dst, unsigned int dst_axis,
@@ -36670,7 +36696,7 @@ index e105ce71a920ab8f48a8da46ed247e7d5d16f6f8..ff6d195baf13a2bbbb9b4422d721174f
  	input_put_device(input_dev);
  }
 diff --git a/include/linux/input.h b/include/linux/input.h
-index 3381608127f72d30040915e19873fc91d7315687..ad605d3d40dbc2c6638d99e15fbfdfa146495a61 100644
+index 02047cc45d04c702ede24909c33825b12791225e..b0ba9f165fd30c8f8497d9a7e84e087aeb6d6ad1 100644
 --- a/include/linux/input.h
 +++ b/include/linux/input.h
 @@ -426,7 +426,7 @@ int input_handler_for_each_handle(struct input_handler *, void *data,
@@ -36697,10 +36723,10 @@ Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/drivers/watchdog/watchdog_dev.c b/drivers/watchdog/watchdog_dev.c
-index d7895009a2de39eb9c93f4b3625d03341fa10ada..2cdeac23f8d36ccc6920f6c0cada822c2b33c319 100644
+index 3f38c837244857ab38f6b492ee5096facf9af3da..fa88a0ac72c97be56dc644e69c67ddb320570b98 100644
 --- a/drivers/watchdog/watchdog_dev.c
 +++ b/drivers/watchdog/watchdog_dev.c
-@@ -960,7 +960,7 @@ static int watchdog_release(struct inode *inode, struct file *file)
+@@ -963,7 +963,7 @@ static int watchdog_release(struct inode *inode, struct file *file)
  
  	/* If the watchdog was not stopped, send a keepalive ping */
  	if (err < 0) {
@@ -36797,10 +36823,10 @@ Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
  4 files changed, 7 insertions(+), 9 deletions(-)
 
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
-index f3551bd0b0a4f7ebedaf887f1ad440c60173e8a8..1bd16cb4a45e5c4b2622f063bcda61f569f90e8d 100644
+index 9c8a4fc58aa4d6b59f59486d90165f8d17a3ebe6..c2f59b517df7113bfad7593a3dc4bca3d323d0f8 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
-@@ -2265,10 +2265,8 @@ static int amdgpu_dm_mode_config_init(struct amdgpu_device *adev)
+@@ -2269,10 +2269,8 @@ static int amdgpu_dm_mode_config_init(struct amdgpu_device *adev)
  	if (r)
  		return r;
  
@@ -36900,7 +36926,7 @@ Subject: disable custom brightness curve for now
  1 file changed, 2 insertions(+)
 
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
-index 75b329cf43f0d693b1cd241c4936d75830fa6e56..26334e43cad0f9a0dac196920c0aa57da5cdf796 100644
+index 4948389c800be28febc7abfc488479ec68087cb1..ef7e0f90e265c4c248b38e92fefa143ab8e5ab5f 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
 @@ -3181,6 +3181,8 @@ static int __init amdgpu_init(void)
@@ -37067,10 +37093,10 @@ Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/drivers/platform/x86/amd/pmc/pmc.c b/drivers/platform/x86/amd/pmc/pmc.c
-index 91a073c1ce53430fb65588e7d5c7d64641db7d83..a90439769bb657061940f64405f596a904f6ed2e 100644
+index 164765c888b15bd17c5120bb21d01617d274f3d9..315b32b8e90ad12016574b709de677ecbb851f7b 100644
 --- a/drivers/platform/x86/amd/pmc/pmc.c
 +++ b/drivers/platform/x86/amd/pmc/pmc.c
-@@ -794,7 +794,7 @@ static void amd_pmc_s2idle_check(void)
+@@ -793,7 +793,7 @@ static void amd_pmc_s2idle_check(void)
  
  	if (!pdev->is_first_check_after_suspend ||
  	    amd_pmc_want_suspend_delay(pdev))
@@ -37094,7 +37120,7 @@ Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
  1 file changed, 3 insertions(+)
 
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_device.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_device.c
-index 6f11cbac18f179b767ae6ead8c796e641b2d6a29..7c3109d86b88078722c5854eb515d34ec1d96d92 100644
+index fc4ba4fd3bd925f5154c391d5dee66487894f84a..9839d907c8752bcb19823d750b44d1ea8491f048 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_device.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_device.c
 @@ -2078,6 +2078,9 @@ static int amdgpu_device_ip_early_init(struct amdgpu_device *adev)
@@ -37132,11 +37158,11 @@ Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
  11 files changed, 55 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
-index 26334e43cad0f9a0dac196920c0aa57da5cdf796..bd3badd3a449b0e3fc161d65d1329ab6ba746c94 100644
+index ef7e0f90e265c4c248b38e92fefa143ab8e5ab5f..d11994dadac6a583c96ac68e38e04137952349c8 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c
 @@ -3199,7 +3199,6 @@ static int __init amdgpu_init(void)
- 		goto error_fini_sync;
+ 		goto error_release_acpi;
  
  	if (amdgpu_pp_feature_mask & PP_OVERDRIVE_MASK) {
 -		add_taint(TAINT_CPU_OUT_OF_SPEC, LOCKDEP_STILL_OK);
@@ -37273,7 +37299,7 @@ index aaafe07ffdad3db848feef7f89761090c6c44681..475f50d5c89f2dd82f346f4dd08caa78
  		if (ret)
  			return ret;
 diff --git a/drivers/gpu/drm/amd/pm/swsmu/smu13/smu_v13_0_7_ppt.c b/drivers/gpu/drm/amd/pm/swsmu/smu13/smu_v13_0_7_ppt.c
-index 8285d4a91589a6257fb0dc917bee4b3a8486f987..027b740a67296e6177be76ca098626ac65aaf042 100644
+index 13e7e33fa0eb2d9035704c70e71ec02defe293ce..8c70f6fd18cc48eeefa3301e08cde2620b087056 100644
 --- a/drivers/gpu/drm/amd/pm/swsmu/smu13/smu_v13_0_7_ppt.c
 +++ b/drivers/gpu/drm/amd/pm/swsmu/smu13/smu_v13_0_7_ppt.c
 @@ -2796,6 +2796,13 @@ static int smu_v13_0_7_set_ppt_limit(struct smu_context *smu,
@@ -37329,7 +37355,7 @@ Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/arch/x86/kernel/cpu/amd.c b/arch/x86/kernel/cpu/amd.c
-index 9edc08b867ca0360483e1456722606ddf9857162..642fa4bc457f66ed55cd379db1a59b9ced3498ea 100644
+index 0ad06dcc0735a0d28d13a301c509f27110181562..d8d5abc0f936f28c94dc25af6841b42c6ebb88f5 100644
 --- a/arch/x86/kernel/cpu/amd.c
 +++ b/arch/x86/kernel/cpu/amd.c
 @@ -1052,7 +1052,7 @@ static void init_amd_zen5(struct cpuinfo_x86 *c)
@@ -38803,7 +38829,7 @@ Valve disables it on steamos so they don't have to fix these issues (it's for "p
  1 file changed, 24 insertions(+)
 
 diff --git a/drivers/iommu/amd/init.c b/drivers/iommu/amd/init.c
-index 0506617b27c294df006e724838e01ab3960436a8..873e5b0531b8c10398316db810e3d22fe6f584dd 100644
+index 8b924d084ab72cb095dcc7c9ac9f5ffc6931391b..75cde4d97b8bf844bd8b9884d5127f42121d4d67 100644
 --- a/drivers/iommu/amd/init.c
 +++ b/drivers/iommu/amd/init.c
 @@ -20,6 +20,7 @@
@@ -38814,7 +38840,7 @@ index 0506617b27c294df006e724838e01ab3960436a8..873e5b0531b8c10398316db810e3d22f
  #include <linux/iopoll.h>
  #include <asm/pci-direct.h>
  #include <asm/iommu.h>
-@@ -3377,6 +3378,24 @@ static int amd_iommu_enable_interrupts(void)
+@@ -3408,6 +3409,24 @@ static int amd_iommu_enable_interrupts(void)
  	return ret;
  }
  
@@ -38839,7 +38865,7 @@ index 0506617b27c294df006e724838e01ab3960436a8..873e5b0531b8c10398316db810e3d22f
  static bool __init detect_ivrs(void)
  {
  	struct acpi_table_header *ivrs_base;
-@@ -3397,6 +3416,11 @@ static bool __init detect_ivrs(void)
+@@ -3428,6 +3447,11 @@ static bool __init detect_ivrs(void)
  	if (amd_iommu_force_enable)
  		goto out;
  
@@ -38930,7 +38956,7 @@ Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/drivers/hid/hid-asus.c b/drivers/hid/hid-asus.c
-index 8687252331eaa15fd8e58763d1e1d9c7c9583a7a..eca0b6058e5e7ae0c9e2a125482d1735b4602d8c 100644
+index b941462ca840f4d2b7c3f1dec9de63679faa26bf..0a98cb456d57bdf2ece305acc89636919dfc8791 100644
 --- a/drivers/hid/hid-asus.c
 +++ b/drivers/hid/hid-asus.c
 @@ -47,7 +47,7 @@ MODULE_DESCRIPTION("Asus HID Keyboard and TouchPad");
@@ -38969,7 +38995,7 @@ Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
  2 files changed, 69 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/hid/hid-asus.c b/drivers/hid/hid-asus.c
-index eca0b6058e5e7ae0c9e2a125482d1735b4602d8c..41cbb222a440d9904830a32e36c8f9db687c6629 100644
+index 0a98cb456d57bdf2ece305acc89636919dfc8791..adf37a8ecc1e36670c249e94fb8bdd5dde1741d8 100644
 --- a/drivers/hid/hid-asus.c
 +++ b/drivers/hid/hid-asus.c
 @@ -95,6 +95,7 @@ MODULE_DESCRIPTION("Asus HID Keyboard and TouchPad");
@@ -39004,7 +39030,7 @@ index eca0b6058e5e7ae0c9e2a125482d1735b4602d8c..41cbb222a440d9904830a32e36c8f9db
  static int asus_kbd_get_functions(struct hid_device *hdev,
  				  unsigned char *kbd_func,
  				  u8 report_id)
-@@ -1242,6 +1253,15 @@ static int asus_start_multitouch(struct hid_device *hdev)
+@@ -1266,6 +1277,15 @@ static int asus_start_multitouch(struct hid_device *hdev)
  static int __maybe_unused asus_resume(struct hid_device *hdev)
  {
  	struct asus_drvdata *drvdata = hid_get_drvdata(hdev);
@@ -39020,7 +39046,7 @@ index eca0b6058e5e7ae0c9e2a125482d1735b4602d8c..41cbb222a440d9904830a32e36c8f9db
  
  	/*
  	 * If we have a backlight listener registered, restore the previous state,
-@@ -1254,6 +1274,21 @@ static int __maybe_unused asus_resume(struct hid_device *hdev)
+@@ -1278,6 +1298,21 @@ static int __maybe_unused asus_resume(struct hid_device *hdev)
  	return 0;
  }
  
@@ -39042,7 +39068,7 @@ index eca0b6058e5e7ae0c9e2a125482d1735b4602d8c..41cbb222a440d9904830a32e36c8f9db
  static int __maybe_unused asus_reset_resume(struct hid_device *hdev)
  {
  	struct asus_drvdata *drvdata = hid_get_drvdata(hdev);
-@@ -1389,6 +1424,13 @@ static int asus_probe(struct hid_device *hdev, const struct hid_device_id *id)
+@@ -1413,6 +1448,13 @@ static int asus_probe(struct hid_device *hdev, const struct hid_device_id *id)
  		(asus_kbd_register_leds(hdev)))
  		hid_warn(hdev, "Failed to initialize backlight.\n");
  
@@ -39056,7 +39082,7 @@ index eca0b6058e5e7ae0c9e2a125482d1735b4602d8c..41cbb222a440d9904830a32e36c8f9db
  	/*
  	 * For ROG keyboards, skip rename for consistency and ->input check as
  	 * some devices do not have inputs.
-@@ -1428,6 +1470,13 @@ static int asus_probe(struct hid_device *hdev, const struct hid_device_id *id)
+@@ -1452,6 +1494,13 @@ static int asus_probe(struct hid_device *hdev, const struct hid_device_id *id)
  static void asus_remove(struct hid_device *hdev)
  {
  	struct asus_drvdata *drvdata = hid_get_drvdata(hdev);
@@ -39070,7 +39096,7 @@ index eca0b6058e5e7ae0c9e2a125482d1735b4602d8c..41cbb222a440d9904830a32e36c8f9db
  
  	if (drvdata->listener.brightness_set)
  		asus_hid_unregister_listener(&drvdata->listener);
-@@ -1436,6 +1485,19 @@ static void asus_remove(struct hid_device *hdev)
+@@ -1460,6 +1509,19 @@ static void asus_remove(struct hid_device *hdev)
  	hid_hw_stop(hdev);
  }
  
@@ -39090,7 +39116,7 @@ index eca0b6058e5e7ae0c9e2a125482d1735b4602d8c..41cbb222a440d9904830a32e36c8f9db
  static const __u8 asus_g752_fixed_rdesc[] = {
          0x19, 0x00,			/*   Usage Minimum (0x00)       */
          0x2A, 0xFF, 0x00,		/*   Usage Maximum (0xFF)       */
-@@ -1583,6 +1645,9 @@ static const struct hid_device_id asus_devices[] = {
+@@ -1607,6 +1669,9 @@ static const struct hid_device_id asus_devices[] = {
  	{ HID_USB_DEVICE(USB_VENDOR_ID_ASUSTEK,
  	    USB_DEVICE_ID_ASUSTEK_XGM_2023),
  	},
@@ -39100,7 +39126,7 @@ index eca0b6058e5e7ae0c9e2a125482d1735b4602d8c..41cbb222a440d9904830a32e36c8f9db
  	{ HID_USB_DEVICE(USB_VENDOR_ID_ASUSTEK,
  	    USB_DEVICE_ID_ASUSTEK_ROG_CLAYMORE_II_KEYBOARD),
  	  QUIRK_ROG_CLAYMORE_II_KEYBOARD },
-@@ -1630,9 +1695,11 @@ static struct hid_driver asus_driver = {
+@@ -1654,9 +1719,11 @@ static struct hid_driver asus_driver = {
  	.input_mapping          = asus_input_mapping,
  	.input_configured       = asus_input_configured,
  	.reset_resume           = pm_ptr(asus_reset_resume),
@@ -39114,7 +39140,7 @@ index eca0b6058e5e7ae0c9e2a125482d1735b4602d8c..41cbb222a440d9904830a32e36c8f9db
  module_hid_driver(asus_driver);
  
 diff --git a/drivers/hid/hid-ids.h b/drivers/hid/hid-ids.h
-index 117220760d99f211c4934c2059b81e8bff5825b3..10b590e7b3b48749e72f040c0a56fa9982f59cf8 100644
+index 2fc5c57d6d3196f9c5e72c07542f5db2569a608f..08a33b50023042372c1b532b55e0ba49e8aee934 100644
 --- a/drivers/hid/hid-ids.h
 +++ b/drivers/hid/hid-ids.h
 @@ -235,6 +235,7 @@
@@ -40034,7 +40060,7 @@ index 0000000000000000000000000000000000000000..6a913ca514a38d8b47c633a358b16283
 +MODULE_DESCRIPTION("8BitDo SDL-mode controller driver");
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/hid/hid-ids.h b/drivers/hid/hid-ids.h
-index 10b590e7b3b48749e72f040c0a56fa9982f59cf8..66b60e5c66300a45683cf2b8da6bcfa92c948842 100644
+index 08a33b50023042372c1b532b55e0ba49e8aee934..f1cccccf5246fca57e612f2d72ac110bbd467244 100644
 --- a/drivers/hid/hid-ids.h
 +++ b/drivers/hid/hid-ids.h
 @@ -23,7 +23,15 @@
@@ -40150,10 +40176,10 @@ Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
  2 files changed, 2 insertions(+)
 
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_helpers.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_helpers.c
-index 673b3cede7ddf2db6eeaa10086bc97e3d07421c7..cf41accbd553731f4b80769d0fc90e014a78f068 100644
+index e1cc617eeda59386e9e0a554bbe3bbddc7857758..b6347b86f7897273559354ac22235175c371d307 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_helpers.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_helpers.c
-@@ -1667,6 +1667,7 @@ void dm_helpers_dp_mst_update_branch_bandwidth(
+@@ -1685,6 +1685,7 @@ void dm_helpers_dp_mst_update_branch_bandwidth(
  EXPORT_IF_KUNIT(dm_helpers_dp_mst_update_branch_bandwidth);
  
  STATIC_IFN_KUNIT const uint32_t dm_freesync_pcon_whitelist[] = {
@@ -40215,10 +40241,10 @@ Reviewed-by: Harry Wentland <harry.wentland@amd.com>
  4 files changed, 120 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
-index 11decb75a126210c8de80d98d6e48019edd8e883..4d4e2cb4de5327d5f5c55a04703b796c64b840e4 100644
+index a4a8f8de842de9ec0bae570a3d87b578aa4cba07..ececdb1f05352ba584f92eb08d9221774a063738 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
-@@ -3926,7 +3926,9 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
+@@ -3931,7 +3931,9 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
  			amdgpu_dm_connector->as_type = ADAPTIVE_SYNC_TYPE_EDP;
  		}
  
@@ -40230,7 +40256,7 @@ index 11decb75a126210c8de80d98d6e48019edd8e883..4d4e2cb4de5327d5f5c55a04703b796c
  		if (i >= 0) {
  			amdgpu_dm_connector->vsdb_info = vsdb_info;
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c
-index 7e484adb4120fd87b8931dd0873fa7c9c9624a98..1fa078cdba527cfdacbf144f88e20a6c9a2c37d3 100644
+index d5c511e2a30b3c3593bd2f2f75cfe12f8a1c14d4..f8c4e6ed96383a4de7db3e05e6d7d5b348eb5746 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c
 @@ -37,6 +37,7 @@
@@ -40241,7 +40267,7 @@ index 7e484adb4120fd87b8931dd0873fa7c9c9624a98..1fa078cdba527cfdacbf144f88e20a6c
  
  bool amdgpu_dm_is_dc_timing_adjust_needed(struct dm_crtc_state *old_state,
  					  struct dm_crtc_state *new_state)
-@@ -229,6 +230,9 @@ void amdgpu_dm_update_freesync_state_on_stream(
+@@ -254,6 +255,9 @@ void amdgpu_dm_update_freesync_state_on_stream(
  		&vrr_infopacket,
  		pack_sdp_v1_3);
  
@@ -40597,10 +40623,10 @@ Reviewed-by: Harry Wentland <harry.wentland@amd.com>
  2 files changed, 75 insertions(+)
 
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
-index 4d4e2cb4de5327d5f5c55a04703b796c64b840e4..947d90bf1dd56239e9cadf24f14dd5eb81bd0c08 100644
+index ececdb1f05352ba584f92eb08d9221774a063738..f966bb41bd9fe85bc9545df411123d066ce3b0cb 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
-@@ -3900,6 +3900,15 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
+@@ -3905,6 +3905,15 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
  	if (!adev->dm.freesync_module || !dc_supports_vrr(sink->ctx->dce_version))
  		goto update;
  
@@ -40616,7 +40642,7 @@ index 4d4e2cb4de5327d5f5c55a04703b796c64b840e4..947d90bf1dd56239e9cadf24f14dd5eb
  	/* FIXME: Get rid of drm_edid_raw() */
  	edid = drm_edid_raw(drm_edid);
  
-@@ -3944,6 +3953,59 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
+@@ -3949,6 +3958,59 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
  				connector->display_info.monitor_range.max_vfreq = vsdb_info.max_refresh_rate_hz;
  			}
  		}
@@ -40676,7 +40702,7 @@ index 4d4e2cb4de5327d5f5c55a04703b796c64b840e4..947d90bf1dd56239e9cadf24f14dd5eb
  	}
  
  	if (amdgpu_dm_connector->dc_link)
-@@ -3985,6 +4047,11 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
+@@ -4008,6 +4070,11 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
  	if (dm_con_state)
  		dm_con_state->freesync_capable = freesync_capable;
  
@@ -40689,10 +40715,10 @@ index 4d4e2cb4de5327d5f5c55a04703b796c64b840e4..947d90bf1dd56239e9cadf24f14dd5eb
  	    amdgpu_dm_connector->dc_link->replay_settings.config.replay_supported) {
  		amdgpu_dm_connector->dc_link->replay_settings.config.replay_supported = false;
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c
-index 1fa078cdba527cfdacbf144f88e20a6c9a2c37d3..cb49184813deec720d3e08989fdde007587c3219 100644
+index f8c4e6ed96383a4de7db3e05e6d7d5b348eb5746..86a157c79e2bd2d118bd56d4239d48c280cd79d6 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c
-@@ -152,6 +152,14 @@ void amdgpu_dm_get_freesync_config_for_crtc(
+@@ -160,6 +160,14 @@ void amdgpu_dm_get_freesync_config_for_crtc(
  	}
  out:
  	new_crtc_state->freesync_config = config;
@@ -40740,10 +40766,10 @@ Reviewed-by: Harry Wentland <harry.wentland@amd.com>
  2 files changed, 33 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
-index 1bd16cb4a45e5c4b2622f063bcda61f569f90e8d..c8cb41af89d73e3915216ce34172cc18b36b3d4e 100644
+index c2f59b517df7113bfad7593a3dc4bca3d323d0f8..74c1cd96624b359b7805efebc2226e8d3f89e9ce 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
-@@ -4047,9 +4047,12 @@ static void amdgpu_dm_commit_planes(struct drm_atomic_commit *state,
+@@ -4073,9 +4073,12 @@ static void amdgpu_dm_commit_planes(struct drm_atomic_commit *state,
  		}
  
  		if (acrtc_state->stream) {
@@ -40758,10 +40784,10 @@ index 1bd16cb4a45e5c4b2622f063bcda61f569f90e8d..c8cb41af89d73e3915216ce34172cc18
  	}
  
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c
-index cb49184813deec720d3e08989fdde007587c3219..45297ee3cf136fb442bc3d294db714a6004d5547 100644
+index 86a157c79e2bd2d118bd56d4239d48c280cd79d6..5640e8eb2d9c9145f0cc0ad2243cf8e8773a5e62 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c
-@@ -252,6 +252,35 @@ void amdgpu_dm_update_freesync_state_on_stream(
+@@ -277,6 +277,35 @@ void amdgpu_dm_update_freesync_state_on_stream(
  	new_stream->vrr_infopacket = vrr_infopacket;
  	new_stream->allow_freesync = mod_freesync_get_freesync_enabled(&vrr_params);
  
@@ -40859,10 +40885,10 @@ index 68d59e17ffc2d5e9ad82651c03f7cc698dea83ff..6ca4b369eced6a000fb706c8919be77b
  		*val = (state->degamma_lut) ? state->degamma_lut->base.id : 0;
  	else if (property == config->ctm_property)
 diff --git a/drivers/gpu/drm/drm_connector.c b/drivers/gpu/drm/drm_connector.c
-index 8b4baed060f3ae227b95bc3ef783c1ce77d53586..8dd69ec4ab7ee9e14fb8ad4520a2e798e0d16d45 100644
+index 0e39431e85b20ffb946ed2a459714657f352a0bf..f10b0452e26f6c128d43dee9b82e3965f51269d2 100644
 --- a/drivers/gpu/drm/drm_connector.c
 +++ b/drivers/gpu/drm/drm_connector.c
-@@ -2393,6 +2393,16 @@ EXPORT_SYMBOL(drm_mode_create_scaling_mode_property);
+@@ -2395,6 +2395,16 @@ EXPORT_SYMBOL(drm_mode_create_scaling_mode_property);
   *
   *	Absence of the property should indicate absence of support.
   *
@@ -40879,7 +40905,7 @@ index 8b4baed060f3ae227b95bc3ef783c1ce77d53586..8dd69ec4ab7ee9e14fb8ad4520a2e798
   * "VRR_ENABLED":
   *	Default &drm_crtc boolean property that notifies the driver that the
   *	content on the CRTC is suitable for variable refresh rate presentation.
-@@ -2411,6 +2421,17 @@ EXPORT_SYMBOL(drm_mode_create_scaling_mode_property);
+@@ -2413,6 +2423,17 @@ EXPORT_SYMBOL(drm_mode_create_scaling_mode_property);
   *
   *	The driver may place further restrictions within these minimum
   *	and maximum bounds.
@@ -40897,7 +40923,7 @@ index 8b4baed060f3ae227b95bc3ef783c1ce77d53586..8dd69ec4ab7ee9e14fb8ad4520a2e798
   */
  
  /**
-@@ -2444,6 +2465,37 @@ int drm_connector_attach_vrr_capable_property(
+@@ -2446,6 +2467,37 @@ int drm_connector_attach_vrr_capable_property(
  }
  EXPORT_SYMBOL(drm_connector_attach_vrr_capable_property);
  
@@ -40935,7 +40961,7 @@ index 8b4baed060f3ae227b95bc3ef783c1ce77d53586..8dd69ec4ab7ee9e14fb8ad4520a2e798
  /**
   * drm_connector_attach_scaling_mode_property - attach atomic scaling mode property
   * @connector: connector to attach scaling mode property on.
-@@ -3154,6 +3206,27 @@ void drm_connector_set_vrr_capable_property(
+@@ -3156,6 +3208,27 @@ void drm_connector_set_vrr_capable_property(
  }
  EXPORT_SYMBOL(drm_connector_set_vrr_capable_property);
  
@@ -40964,10 +40990,10 @@ index 8b4baed060f3ae227b95bc3ef783c1ce77d53586..8dd69ec4ab7ee9e14fb8ad4520a2e798
   * drm_connector_set_panel_orientation - sets the connector's panel_orientation
   * @connector: connector for which to set the panel-orientation property.
 diff --git a/drivers/gpu/drm/drm_crtc.c b/drivers/gpu/drm/drm_crtc.c
-index 63ead8ba6756424f7cf5649a49b6c2e0114a44de..bd666dbc30f29096d82a16481dfa0988ef251eab 100644
+index 5295ec122e0d10f0240112d26473009f1f9240dd..78daf8c2a649b03a7f6ed6fdd8c7afdc53e6cc67 100644
 --- a/drivers/gpu/drm/drm_crtc.c
 +++ b/drivers/gpu/drm/drm_crtc.c
-@@ -322,6 +322,8 @@ static int __drm_crtc_init_with_planes(struct drm_device *dev, struct drm_crtc *
+@@ -319,6 +319,8 @@ static int __drm_crtc_init_with_planes(struct drm_device *dev, struct drm_crtc *
  					   config->prop_out_fence_ptr, 0);
  		drm_object_attach_property(&crtc->base,
  					   config->prop_vrr_enabled, 0);
@@ -41119,10 +41145,10 @@ index 881c8d1c3cc0dfbdd0a2cfe8bb789c051796497c..20095d28b2170639d381266491d131d6
  	bool abm_sysfs_forbidden;
  	uint8_t abm_level;
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
-index 947d90bf1dd56239e9cadf24f14dd5eb81bd0c08..0662a6dcc5e458bcc1a8093b203e88dea55b3a8f 100644
+index f966bb41bd9fe85bc9545df411123d066ce3b0cb..8c9a22d0106f44f52dc58d03bb8ceebbaf1e15bf 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
-@@ -2007,6 +2007,7 @@ amdgpu_dm_connector_atomic_duplicate_state(struct drm_connector *connector)
+@@ -2012,6 +2012,7 @@ amdgpu_dm_connector_atomic_duplicate_state(struct drm_connector *connector)
  	__drm_atomic_helper_connector_duplicate_state(connector, &new_state->base);
  
  	new_state->freesync_capable = state->freesync_capable;
@@ -41130,7 +41156,7 @@ index 947d90bf1dd56239e9cadf24f14dd5eb81bd0c08..0662a6dcc5e458bcc1a8093b203e88de
  	new_state->abm_level = state->abm_level;
  	new_state->scaling = state->scaling;
  	new_state->underscan_enable = state->underscan_enable;
-@@ -3321,6 +3322,7 @@ void amdgpu_dm_connector_init_helper(struct amdgpu_display_manager *dm,
+@@ -3326,6 +3327,7 @@ void amdgpu_dm_connector_init_helper(struct amdgpu_display_manager *dm,
  
  		if (!aconnector->mst_root) {
  			drm_connector_attach_vrr_capable_property(&aconnector->base);
@@ -41138,7 +41164,7 @@ index 947d90bf1dd56239e9cadf24f14dd5eb81bd0c08..0662a6dcc5e458bcc1a8093b203e88de
  			drm_connector_attach_color_format_property(&aconnector->base,
  								   supported_colorformats);
  		}
-@@ -4044,8 +4046,10 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
+@@ -4067,8 +4069,10 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
  	}
  
  update:
@@ -41150,7 +41176,7 @@ index 947d90bf1dd56239e9cadf24f14dd5eb81bd0c08..0662a6dcc5e458bcc1a8093b203e88de
  
  	drm_dbg_driver(adev_to_drm(adev),
  		       "VRR: caps result: freesync_capable=%d min_vfreq=%d max_vfreq=%d\n",
-@@ -4061,4 +4065,7 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
+@@ -4084,4 +4088,7 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
  	if (connector->vrr_capable_property)
  		drm_connector_set_vrr_capable_property(connector,
  						       freesync_capable);
@@ -41159,10 +41185,10 @@ index 947d90bf1dd56239e9cadf24f14dd5eb81bd0c08..0662a6dcc5e458bcc1a8093b203e88de
 +		drm_connector_set_passive_vrr_capable_property(connector, freesync_capable);
  }
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c
-index 45297ee3cf136fb442bc3d294db714a6004d5547..db3bc37a1a7e5c44c6cd7df10a5c5350fcc131a5 100644
+index 5640e8eb2d9c9145f0cc0ad2243cf8e8773a5e62..09a657d67c49a210d89b7436decd601eacc663bb 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_freesync.c
-@@ -138,6 +138,12 @@ void amdgpu_dm_get_freesync_config_for_crtc(
+@@ -146,6 +146,12 @@ void amdgpu_dm_get_freesync_config_for_crtc(
  		config.vsif_supported = true;
  		config.btr = true;
  
@@ -41175,7 +41201,7 @@ index 45297ee3cf136fb442bc3d294db714a6004d5547..db3bc37a1a7e5c44c6cd7df10a5c5350
  		if (fs_vid_mode) {
  			config.state = VRR_STATE_ACTIVE_FIXED;
  			config.fixed_refresh_in_uhz = new_crtc_state->freesync_config.fixed_refresh_in_uhz;
-@@ -149,6 +155,7 @@ void amdgpu_dm_get_freesync_config_for_crtc(
+@@ -157,6 +163,7 @@ void amdgpu_dm_get_freesync_config_for_crtc(
  		}
  	} else {
  		config.state = VRR_STATE_UNSUPPORTED;
@@ -41207,10 +41233,10 @@ Signed-off-by: Fangzhi Zuo <Jerry.Zuo@amd.com>
  1 file changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
-index 0662a6dcc5e458bcc1a8093b203e88dea55b3a8f..94c84602b1e4467c47302fb454952279d563b12c 100644
+index 8c9a22d0106f44f52dc58d03bb8ceebbaf1e15bf..b7a533ac9dde6d7f65fcd86019b34ea78a41d24c 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
-@@ -4038,7 +4038,8 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
+@@ -4061,7 +4061,8 @@ void amdgpu_dm_update_freesync_caps(struct drm_connector *connector,
  	if (do_mccs) {
  		dm_helpers_read_mccs_caps(adev->dm.dc->ctx, amdgpu_dm_connector->dc_link, sink);
  
@@ -41252,10 +41278,10 @@ Reviewed-by: Harry Wentland <harry.wentland@amd.com>
  2 files changed, 2 insertions(+)
 
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_helpers.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_helpers.c
-index cf41accbd553731f4b80769d0fc90e014a78f068..91c201efc97a9928c1e696b1f1ffafedb5614e5d 100644
+index b6347b86f7897273559354ac22235175c371d307..a63dd8d09c4df780610854a999952defe855d1ea 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_helpers.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_helpers.c
-@@ -1673,6 +1673,7 @@ STATIC_IFN_KUNIT const uint32_t dm_freesync_pcon_whitelist[] = {
+@@ -1691,6 +1691,7 @@ STATIC_IFN_KUNIT const uint32_t dm_freesync_pcon_whitelist[] = {
  	DP_BRANCH_DEVICE_ID_90CC24,
  	DP_BRANCH_DEVICE_ID_001CF8,
  	DP_BRANCH_DEVICE_ID_001FF2,
@@ -41286,11 +41312,11 @@ Subject: Revert "HID: asus: refactor the two workqueues and init sequence"
 
 This reverts commit 744b3f930c1173ad57f49b614fc875d8d2715396.
 ---
- drivers/hid/hid-asus.c | 376 +++++++++--------------------------------
- 1 file changed, 83 insertions(+), 293 deletions(-)
+ drivers/hid/hid-asus.c | 400 +++++++++--------------------------------
+ 1 file changed, 83 insertions(+), 317 deletions(-)
 
 diff --git a/drivers/hid/hid-asus.c b/drivers/hid/hid-asus.c
-index 41cbb222a440d9904830a32e36c8f9db687c6629..9d99f8196ce36f32079571f496b83a8a22eb8ac9 100644
+index adf37a8ecc1e36670c249e94fb8bdd5dde1741d8..9d99f8196ce36f32079571f496b83a8a22eb8ac9 100644
 --- a/drivers/hid/hid-asus.c
 +++ b/drivers/hid/hid-asus.c
 @@ -106,36 +106,11 @@ MODULE_DESCRIPTION("Asus HID Keyboard and TouchPad");
@@ -41490,29 +41516,29 @@ index 41cbb222a440d9904830a32e36c8f9db687c6629..9d99f8196ce36f32079571f496b83a8a
  
  	if (drvdata->battery && data[0] == BATTERY_REPORT_ID)
  		return asus_report_battery(drvdata, data, size);
-@@ -670,157 +542,59 @@ static int asus_kbd_disable_oobe(struct hid_device *hdev)
+@@ -670,181 +542,59 @@ static int asus_kbd_disable_oobe(struct hid_device *hdev)
  	return 0;
  }
  
 -static void asus_kbd_set_fn_lock(struct hid_device *hdev, bool enabled)
--{
++static int asus_kbd_set_fn_lock(struct hid_device *hdev, bool enabled)
+ {
 -	const u8 buf[FEATURE_KBD_REPORT_SIZE] = { FEATURE_KBD_REPORT_ID, 0xd0, 0x4e, !!enabled };
 -	int ret;
--
++	u8 buf[] = { FEATURE_KBD_REPORT_ID, 0xd0, 0x4e, !!enabled };
+ 
 -	ret = asus_kbd_set_report(hdev, buf, sizeof(buf));
 -	if (ret < 0)
 -		hid_err(hdev, "Asus failed to set fn lock: %d\n", ret);
 -}
 -
 -static void asus_kbd_set_brightness(struct hid_device *hdev, u8 brightness)
-+static int asus_kbd_set_fn_lock(struct hid_device *hdev, bool enabled)
- {
+-{
 -	const u8 buf[FEATURE_KBD_REPORT_SIZE] = {
 -		FEATURE_KBD_REPORT_ID, 0xba, 0xc5, 0xc4, brightness
 -	};
 -	int ret;
-+	u8 buf[] = { FEATURE_KBD_REPORT_ID, 0xd0, 0x4e, !!enabled };
- 
+-
 -	ret = asus_kbd_set_report(hdev, buf, sizeof(buf));
 -	if (ret < 0)
 -		hid_err(hdev, "Asus failed to set keyboard backlight: %d\n", ret);
@@ -41526,9 +41552,7 @@ index 41cbb222a440d9904830a32e36c8f9db687c6629..9d99f8196ce36f32079571f496b83a8a
 -	int ret;
 -
 -	ret = asus_wmi_send_event(drvdata, ASUS_FAN_CTRL_KEY_CODE);
-+	struct asus_drvdata *drvdata =
-+	container_of(work, struct asus_drvdata, fn_lock_sync_work);
- 
+-
 -	/*
 -	 * Warn if asus-wmi failed (but not if it's unavailable).
 -	 * Let the event reach userspace in all failure cases.
@@ -41542,7 +41566,9 @@ index 41cbb222a440d9904830a32e36c8f9db687c6629..9d99f8196ce36f32079571f496b83a8a
 -		hid_warn(hdev, "Failed to notify asus-wmi: %d\n", ret);
 -		break;
 -	}
--
++	struct asus_drvdata *drvdata =
++	container_of(work, struct asus_drvdata, fn_lock_sync_work);
+ 
 -	/*
 -	 * Fallback: pass the raw event to the HID core; to avoid
 -	 * racing against the hid_report_raw_event() that generated
@@ -41595,9 +41621,14 @@ index 41cbb222a440d9904830a32e36c8f9db687c6629..9d99f8196ce36f32079571f496b83a8a
 +						 listener);
  	unsigned long flags;
  
--	/* Save the action to be performed and clear the flag */
+-	/*
+-	 * Dequeue the next action, if any. Once teardown has begun .removed
+-	 * is set and asus_worker_stop() drains the queue: leave the queued
+-	 * actions alone, they are dropped instead of being executed against
+-	 * a device that is being removed.
+-	 */
 -	spin_lock_irqsave(&worker->lock, flags);
--	if (!list_empty(&worker->actions)) {
+-	if (!worker->removed && !list_empty(&worker->actions)) {
 -		action = list_first_entry(&worker->actions,
 -					  struct asus_work_action, node);
 -		list_del(&action->node);
@@ -41606,7 +41637,10 @@ index 41cbb222a440d9904830a32e36c8f9db687c6629..9d99f8196ce36f32079571f496b83a8a
 -
 -	if (!action)
 -		return;
--
++	spin_lock_irqsave(&led->lock, flags);
++	led->brightness = brightness;
++	spin_unlock_irqrestore(&led->lock, flags);
+ 
 -	switch (action->type) {
 -	case BRIGHTNESS_SET:
 -		asus_kbd_set_brightness(worker->hdev, action->data.brightness);
@@ -41629,10 +41663,12 @@ index 41cbb222a440d9904830a32e36c8f9db687c6629..9d99f8196ce36f32079571f496b83a8a
 -	if (!list_empty(&worker->actions))
 -		schedule_work(&worker->work);
 -	spin_unlock_irqrestore(&worker->lock, flags);
--}
--
++	asus_schedule_work(led);
+ }
+ 
 -static int asus_worker_create(struct hid_device *hdev, struct asus_drvdata *drvdata)
--{
++static void asus_kbd_backlight_work(struct work_struct *work)
+ {
 -	drvdata->worker = devm_kzalloc(&hdev->dev, sizeof(struct asus_worker), GFP_KERNEL);
 -	if (!drvdata->worker)
 -		return -ENOMEM;
@@ -41640,20 +41676,34 @@ index 41cbb222a440d9904830a32e36c8f9db687c6629..9d99f8196ce36f32079571f496b83a8a
 -	drvdata->worker->removed = false;
 -	drvdata->worker->hdev = hdev;
 -	INIT_LIST_HEAD(&drvdata->worker->actions);
-+	spin_lock_irqsave(&led->lock, flags);
-+	led->brightness = brightness;
-+	spin_unlock_irqrestore(&led->lock, flags);
- 
+-
 -	INIT_WORK(&drvdata->worker->work, asus_work);
 -	spin_lock_init(&drvdata->worker->lock);
 -
 -	return 0;
-+	asus_schedule_work(led);
- }
- 
+-}
+-
+-/**
+- * asus_worker_stop - quiesce the worker
+- * @worker: the worker to quiesce
+- *
+- * Once this function returns no more actions can be queued and no instance
+- * of asus_work() is running or pending.
+- *
+- * Callers must do this before hid_hw_stop(): actions are executed while the
+- * device is fully operational, since they send raw requests to it and, in
+- * the fan-key fallback path, re-inject raw reports into the HID core. After
+- * hid_hw_stop() the transport is gone (usbhid_stop() frees the URBs and the
+- * I/O buffers) and the input devices have been unregistered.
+- *
+- * The quiescing is race free because every site that queues an action holds
+- * worker->lock across the .removed check, the list insertion and
+- * schedule_work(): anything scheduled before .removed is set here is caught
+- * by the cancel_work_sync() below, anything after it is discarded by
+- * asus_worker_schedule().
+- */
 -static void asus_worker_stop(struct asus_worker *worker)
-+static void asus_kbd_backlight_work(struct work_struct *work)
- {
+-{
 -	struct asus_work_action *action, *tmp;
 +	struct asus_kbd_leds *led = container_of(work, struct asus_kbd_leds, work);
 +	u8 buf[] = { FEATURE_KBD_REPORT_ID, 0xba, 0xc5, 0xc4, 0x00 };
@@ -41678,7 +41728,7 @@ index 41cbb222a440d9904830a32e36c8f9db687c6629..9d99f8196ce36f32079571f496b83a8a
  }
  
  static bool asus_has_report_id(struct hid_device *hdev, u16 report_id)
-@@ -859,11 +633,23 @@ static int asus_kbd_register_leds(struct hid_device *hdev)
+@@ -883,11 +633,23 @@ static int asus_kbd_register_leds(struct hid_device *hdev)
  			return ret;
  	}
  
@@ -41706,7 +41756,7 @@ index 41cbb222a440d9904830a32e36c8f9db687c6629..9d99f8196ce36f32079571f496b83a8a
  	}
  
  	return ret;
-@@ -1085,9 +871,11 @@ static int asus_input_configured(struct hid_device *hdev, struct hid_input *hi)
+@@ -1109,9 +871,11 @@ static int asus_input_configured(struct hid_device *hdev, struct hid_input *hi)
  
  	drvdata->input = input;
  
@@ -41721,7 +41771,7 @@ index 41cbb222a440d9904830a32e36c8f9db687c6629..9d99f8196ce36f32079571f496b83a8a
  
  	return 0;
  }
-@@ -1253,7 +1041,7 @@ static int asus_start_multitouch(struct hid_device *hdev)
+@@ -1277,7 +1041,7 @@ static int asus_start_multitouch(struct hid_device *hdev)
  static int __maybe_unused asus_resume(struct hid_device *hdev)
  {
  	struct asus_drvdata *drvdata = hid_get_drvdata(hdev);
@@ -41730,7 +41780,7 @@ index 41cbb222a440d9904830a32e36c8f9db687c6629..9d99f8196ce36f32079571f496b83a8a
  
  	if (drvdata->is_xgm) {
  		ret = asus_xgm_enable(hdev, true);
-@@ -1263,15 +1051,18 @@ static int __maybe_unused asus_resume(struct hid_device *hdev)
+@@ -1287,15 +1051,18 @@ static int __maybe_unused asus_resume(struct hid_device *hdev)
  		}
  	}
  
@@ -41757,7 +41807,7 @@ index 41cbb222a440d9904830a32e36c8f9db687c6629..9d99f8196ce36f32079571f496b83a8a
  }
  
  static int __maybe_unused asus_suspend(struct hid_device *hdev,
-@@ -1394,15 +1185,8 @@ static int asus_probe(struct hid_device *hdev, const struct hid_device_id *id)
+@@ -1418,15 +1185,8 @@ static int asus_probe(struct hid_device *hdev, const struct hid_device_id *id)
  			is_vendor = true;
  	}
  
@@ -41773,7 +41823,7 @@ index 41cbb222a440d9904830a32e36c8f9db687c6629..9d99f8196ce36f32079571f496b83a8a
  		hid_err(hdev, "Asus hw start failed: %d\n", ret);
  		return ret;
  	}
-@@ -1459,10 +1243,6 @@ static int asus_probe(struct hid_device *hdev, const struct hid_device_id *id)
+@@ -1483,10 +1243,6 @@ static int asus_probe(struct hid_device *hdev, const struct hid_device_id *id)
  
  	return 0;
  err_stop_hw:
@@ -41784,7 +41834,7 @@ index 41cbb222a440d9904830a32e36c8f9db687c6629..9d99f8196ce36f32079571f496b83a8a
  	hid_hw_stop(hdev);
  	return ret;
  }
-@@ -1470,6 +1250,7 @@ static int asus_probe(struct hid_device *hdev, const struct hid_device_id *id)
+@@ -1494,6 +1250,7 @@ static int asus_probe(struct hid_device *hdev, const struct hid_device_id *id)
  static void asus_remove(struct hid_device *hdev)
  {
  	struct asus_drvdata *drvdata = hid_get_drvdata(hdev);
@@ -41792,7 +41842,7 @@ index 41cbb222a440d9904830a32e36c8f9db687c6629..9d99f8196ce36f32079571f496b83a8a
  	int ret;
  
  	if (drvdata->is_xgm) {
-@@ -1478,10 +1259,19 @@ static void asus_remove(struct hid_device *hdev)
+@@ -1502,10 +1259,19 @@ static void asus_remove(struct hid_device *hdev)
  			hid_warn(hdev, "Failed to stop XG Mobile: %d\n", ret);
  	}
  
@@ -43539,10 +43589,10 @@ Link: https://lkml.iu.edu/hypermail/linux/kernel/2408.2/06309.html
  1 file changed, 14 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/bluetooth/hci_qca.c b/drivers/bluetooth/hci_qca.c
-index 7089e9b639b2aad2d5ad2d43b07f495833757805..d713f0f2d411cc6d5668761c490483c48923e83b 100644
+index dfaf4861f4983fce2cfe4856239c0a192ffaf75c..f1a84c41aa5b930da9bf922716d661011c949e98 100644
 --- a/drivers/bluetooth/hci_qca.c
 +++ b/drivers/bluetooth/hci_qca.c
-@@ -1227,7 +1227,14 @@ static int qca_recv_event(struct hci_dev *hdev, struct sk_buff *skb)
+@@ -1233,7 +1233,14 @@ static int qca_recv_event(struct hci_dev *hdev, struct sk_buff *skb)
  		 * vendor command).
  		 */
  
@@ -43558,7 +43608,7 @@ index 7089e9b639b2aad2d5ad2d43b07f495833757805..d713f0f2d411cc6d5668761c490483c4
  			complete(&qca->drop_ev_comp);
  
  		kfree_skb(skb);
-@@ -1522,6 +1529,9 @@ static int qca_set_speed(struct hci_uart *hu, enum qca_speed_type speed_type)
+@@ -1528,6 +1535,9 @@ static int qca_set_speed(struct hci_uart *hu, enum qca_speed_type speed_type)
  
  		switch (soc_type) {
  		case QCA_WCN3990:
@@ -43568,7 +43618,7 @@ index 7089e9b639b2aad2d5ad2d43b07f495833757805..d713f0f2d411cc6d5668761c490483c4
  			reinit_completion(&qca->drop_ev_comp);
  			set_bit(QCA_DROP_VENDOR_EVENT, &qca->flags);
  			break;
-@@ -1557,6 +1567,9 @@ static int qca_set_speed(struct hci_uart *hu, enum qca_speed_type speed_type)
+@@ -1563,6 +1573,9 @@ static int qca_set_speed(struct hci_uart *hu, enum qca_speed_type speed_type)
  
  		switch (soc_type) {
  		case QCA_WCN3990:
@@ -43596,10 +43646,10 @@ Link: https://lore.kernel.org/r/20260920184148.31541-3-mstoretv@cern.ch
  1 file changed, 1 insertion(+)
 
 diff --git a/drivers/firmware/qcom/qcom_scm.c b/drivers/firmware/qcom/qcom_scm.c
-index 3eaa4c9ccf3cc7db30257a41a4c2df027349ed52..b378d04722da90d8637db78ac20e9efc51ed8b08 100644
+index db23e88155e8b54615eeb97130e4585b6edf2951..36b2310ac22107dbe09a39e8d6e5b8447c3814f4 100644
 --- a/drivers/firmware/qcom/qcom_scm.c
 +++ b/drivers/firmware/qcom/qcom_scm.c
-@@ -2335,6 +2335,7 @@ static const struct of_device_id qcom_scm_qseecom_allowlist[] __maybe_unused = {
+@@ -2345,6 +2345,7 @@ static const struct of_device_id qcom_scm_qseecom_allowlist[] __maybe_unused = {
  	{ .compatible = "qcom,x1e80100-crd" },
  	{ .compatible = "qcom,x1e80100-qcp" },
  	{ .compatible = "qcom,x1p42100-crd" },
@@ -43668,7 +43718,7 @@ Subject: ufs: core: skip unsupported timestamp on Kioxia THGJFJT2T85BAT0A
  1 file changed, 3 insertions(+)
 
 diff --git a/drivers/ufs/core/ufshcd.c b/drivers/ufs/core/ufshcd.c
-index dfbcf036d356c1b7b4ee261240cc110d95e34a91..753bb432d8d0cf7e79bd525fb80890cd888a1386 100644
+index 4339b33c0a32607d1a5ae83104bd792477a06f2f..35de9965a0f48b15a1655347095820faf730b468 100644
 --- a/drivers/ufs/core/ufshcd.c
 +++ b/drivers/ufs/core/ufshcd.c
 @@ -321,6 +321,9 @@ static const struct ufs_dev_quirk ufs_fixups[] = {
@@ -43696,7 +43746,7 @@ Subject: HID: add multi-input quirk for Galaxy Book4 Edge keyboard
  2 files changed, 4 insertions(+)
 
 diff --git a/drivers/hid/hid-ids.h b/drivers/hid/hid-ids.h
-index 66b60e5c66300a45683cf2b8da6bcfa92c948842..f5b5d04a5f184ddf36a42e593e626595675be05e 100644
+index f1cccccf5246fca57e612f2d72ac110bbd467244..fa242439ebef4eedd69e84c003dd1235c4a23b3b 100644
 --- a/drivers/hid/hid-ids.h
 +++ b/drivers/hid/hid-ids.h
 @@ -517,6 +517,9 @@
@@ -43743,7 +43793,7 @@ Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
  1 file changed, 6 insertions(+), 3 deletions(-)
 
 diff --git a/drivers/net/wireless/ath/ath12k/dp.c b/drivers/net/wireless/ath/ath12k/dp.c
-index 779529d189f8abe94153f72a744593ad118e0a04..119c84922b6f800c46e9bb18a32c817e0f9df769 100644
+index eee9ab7921158826a5b5f440ee46de0c8753e16e..f604fca53f8b1812bfeaa90833af8ea055d8baa2 100644
 --- a/drivers/net/wireless/ath/ath12k/dp.c
 +++ b/drivers/net/wireless/ath/ath12k/dp.c
 @@ -843,13 +843,16 @@ void ath12k_dp_pdev_free(struct ath12k_base *ab)
@@ -43950,10 +44000,10 @@ index 6613e188242a85faf5c5a8776d0c9dcdc841da4f..b044a3c84a529759492eef09ad8405ea
  To discover which driver is associated with a platform profile handler the
  user can read the ``name`` attribute of the class device.
 diff --git a/drivers/acpi/platform_profile.c b/drivers/acpi/platform_profile.c
-index 79d2e92e5c28d771ba5ad292e37f51370806d1dd..4f4fa24ba871e8539e27c3fd2e5729104ca79e6b 100644
+index b4c91d57f3d486508010293779c06ff6f153c0e7..4f28bd3dc5112b1bdb9f1a055587ab878c6887df 100644
 --- a/drivers/acpi/platform_profile.c
 +++ b/drivers/acpi/platform_profile.c
-@@ -216,7 +216,8 @@ static ssize_t profile_store(struct device *dev,
+@@ -243,7 +243,8 @@ static ssize_t profile_store(struct device *dev,
  			return ret;
  	}
  
@@ -43963,7 +44013,7 @@ index 79d2e92e5c28d771ba5ad292e37f51370806d1dd..4f4fa24ba871e8539e27c3fd2e572910
  
  	return count;
  }
-@@ -436,7 +437,8 @@ static ssize_t platform_profile_store(struct kobject *kobj,
+@@ -458,7 +459,8 @@ static ssize_t platform_profile_store(struct kobject *kobj,
  			return ret;
  	}
  
@@ -43973,7 +44023,7 @@ index 79d2e92e5c28d771ba5ad292e37f51370806d1dd..4f4fa24ba871e8539e27c3fd2e572910
  
  	return count;
  }
-@@ -482,7 +484,8 @@ void platform_profile_notify(struct device *dev)
+@@ -493,7 +495,8 @@ void platform_profile_notify(struct device *dev)
  	scoped_cond_guard(mutex_intr, return, &profile_lock) {
  		_notify_class_profile(dev, NULL);
  	}
@@ -43983,7 +44033,7 @@ index 79d2e92e5c28d771ba5ad292e37f51370806d1dd..4f4fa24ba871e8539e27c3fd2e572910
  }
  EXPORT_SYMBOL_GPL(platform_profile_notify);
  
-@@ -532,7 +535,8 @@ int platform_profile_cycle(void)
+@@ -540,7 +543,8 @@ int platform_profile_cycle(void)
  			return err;
  	}
  
@@ -43993,9 +44043,9 @@ index 79d2e92e5c28d771ba5ad292e37f51370806d1dd..4f4fa24ba871e8539e27c3fd2e572910
  
  	return 0;
  }
-@@ -605,11 +609,12 @@ struct device *platform_profile_register(struct device *dev, const char *name,
- 		goto cleanup_ida;
- 	}
+@@ -615,11 +619,12 @@ struct device *platform_profile_register(struct device *dev, const char *name,
+ 	scoped_guard(mutex, &profile_lock)
+ 		list_add_tail(&to_pprof_handler(ppdev)->node, &profile_handlers);
  
 -	sysfs_notify(acpi_kobj, NULL, "platform_profile");
 -
@@ -44011,7 +44061,7 @@ index 79d2e92e5c28d771ba5ad292e37f51370806d1dd..4f4fa24ba871e8539e27c3fd2e572910
  
  	return ppdev;
  
-@@ -641,8 +646,10 @@ void platform_profile_remove(struct device *dev)
+@@ -657,8 +662,10 @@ void platform_profile_remove(struct device *dev)
  	ida_free(&platform_profile_ida, pprof->minor);
  	device_unregister(&pprof->dev);
  
@@ -44024,7 +44074,7 @@ index 79d2e92e5c28d771ba5ad292e37f51370806d1dd..4f4fa24ba871e8539e27c3fd2e572910
  }
  EXPORT_SYMBOL_GPL(platform_profile_remove);
  
-@@ -690,13 +697,13 @@ static int __init platform_profile_init(void)
+@@ -706,13 +713,13 @@ static int __init platform_profile_init(void)
  {
  	int err;
  
@@ -44041,7 +44091,7 @@ index 79d2e92e5c28d771ba5ad292e37f51370806d1dd..4f4fa24ba871e8539e27c3fd2e572910
  	err = sysfs_create_group(acpi_kobj, &platform_profile_group);
  	if (err)
  		class_unregister(&platform_profile_class);
-@@ -706,7 +713,8 @@ static int __init platform_profile_init(void)
+@@ -722,7 +729,8 @@ static int __init platform_profile_init(void)
  
  static void __exit platform_profile_exit(void)
  {
@@ -49484,38 +49534,6 @@ index 42d0a529b4d515712de3ac2e6e46873406b61adc..bb7ce8c0eaed966af8a43475b154be0f
 
 
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: Aaron Kling <webgeek1234@gmail.com>
-Date: Sat, 29 Aug 2026 14:35:31 -0500
-Subject: dt-bindings: vendor-prefixes: Add Retroid Pocket
-
-Add an entry for Retroid Pocket (https://www.goretroid.com/)
-
-Acked-by: Krzysztof Kozlowski <krzysztof.kozlowski@oss.qualcomm.com>
-Signed-off-by: Aaron Kling <webgeek1234@gmail.com>
-Link: https://patch.msgid.link/20260829-rp-qcs8550-v3-1-198d5b2fc475@gmail.com
-Signed-off-by: Bjorn Andersson <andersson@kernel.org>
----
- Documentation/devicetree/bindings/vendor-prefixes.yaml | 2 ++
- 1 file changed, 2 insertions(+)
-
-diff --git a/Documentation/devicetree/bindings/vendor-prefixes.yaml b/Documentation/devicetree/bindings/vendor-prefixes.yaml
-index ba2002969373433b1f48118872c46cf7bcfff276..1cf6d026a88f018ea7e248de86587483d97c9cb0 100644
---- a/Documentation/devicetree/bindings/vendor-prefixes.yaml
-+++ b/Documentation/devicetree/bindings/vendor-prefixes.yaml
-@@ -1419,6 +1419,8 @@ patternProperties:
-     description: Renesas Electronics Corporation
-   "^rervision,.*":
-     description: Shenzhen Rervision Technology Co., Ltd.
-+  "^retroidpocket,.*":
-+    description: Retroid Pocket
-   "^retronix,.*":
-     description: Retronix Technology Inc.
-   "^revotics,.*":
--- 
-2.56.0
-
-
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Teguh Sobirin <teguh@sobir.in>
 Date: Tue, 13 Oct 2026 07:54:24 +0000
 Subject: drm/panel: visionox-vtdr6130: move the panel data into a descriptor
@@ -50331,7 +50349,7 @@ Signed-off-by: Teguh Sobirin <teguh@sobir.in>
  create mode 100644 drivers/gpu/drm/panel/panel-ilitek-il97680a.c
 
 diff --git a/drivers/gpu/drm/panel/Kconfig b/drivers/gpu/drm/panel/Kconfig
-index cbdf7b8f7f7afc7f8aa3a9cefd2258ca81ac9673..2910f5944994800bf842431c4be86c314f17664d 100644
+index 67fc671341003f6f48bedd136b6ed2c459f346fb..8c24160c4f73afa58e0597b96cdce5583bf42375 100644
 --- a/drivers/gpu/drm/panel/Kconfig
 +++ b/drivers/gpu/drm/panel/Kconfig
 @@ -306,6 +306,15 @@ config DRM_PANEL_ILITEK_IL9322
@@ -51551,10 +51569,10 @@ Signed-off-by: Teguh Sobirin <teguh@sobir.in>
  1 file changed, 2 insertions(+)
 
 diff --git a/Documentation/devicetree/bindings/vendor-prefixes.yaml b/Documentation/devicetree/bindings/vendor-prefixes.yaml
-index 1cf6d026a88f018ea7e248de86587483d97c9cb0..3a1e3e06e015addc91afd4bcd4cce531f72e7d61 100644
+index 9bee5cec0b8a4c7022e2168cc5a9c43212b2dc38..82cc4a0bccbe39bf2e428622e20d3b0e21059c3c 100644
 --- a/Documentation/devicetree/bindings/vendor-prefixes.yaml
 +++ b/Documentation/devicetree/bindings/vendor-prefixes.yaml
-@@ -722,6 +722,8 @@ patternProperties:
+@@ -732,6 +732,8 @@ patternProperties:
      description: HEAD acoustics
    "^hechuang,.*":
      description: Shenzhen Hechuang Intelligent Co.
@@ -52123,205 +52141,6 @@ index 0000000000000000000000000000000000000000..1673fe2d9934fd5cff41ef43638393fe
 
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Taniya Das <taniya.das@oss.qualcomm.com>
-Date: Thu, 6 Aug 2026 16:04:06 +0530
-Subject: dt-bindings: clock: qcom,milos-camcc: Add missing power-domains
- support
-
-The Milos camera clock controller requires the CX and MX power
-domains, along with their performance state votes, to be enabled
-before the clock controller can be accessed.
-
-Document the 'power-domains' and 'required-opps' properties and add
-them to the required properties list and example. Since these
-properties become required for the already-documented qcom,milos-camcc
-compatible, this is an ABI break for any devicetree using this binding
-without specifying them.
-
-Fixes: dbb9d53b7197 ("dt-bindings: clock: qcom: document the Milos Camera Clock Controller")
-Reviewed-by: Krzysztof Kozlowski <krzysztof.kozlowski@oss.qualcomm.com>
-Signed-off-by: Taniya Das <taniya.das@oss.qualcomm.com>
----
- .../bindings/clock/qcom,milos-camcc.yaml      | 19 +++++++++++++++++++
- 1 file changed, 19 insertions(+)
-
-diff --git a/Documentation/devicetree/bindings/clock/qcom,milos-camcc.yaml b/Documentation/devicetree/bindings/clock/qcom,milos-camcc.yaml
-index 707b25d2c11e601384b9b21b7e73bebf72c674da..c4aba40e316ca746c7ecc6955823c7d1292d5547 100644
---- a/Documentation/devicetree/bindings/clock/qcom,milos-camcc.yaml
-+++ b/Documentation/devicetree/bindings/clock/qcom,milos-camcc.yaml
-@@ -29,9 +29,21 @@ properties:
-     items:
-       - description: Interconnect path to enable the MultiMedia NoC
- 
-+  power-domains:
-+    items:
-+      - description: CX power domain
-+      - description: MX power domain
-+
-+  required-opps:
-+    items:
-+      - description: CX performance point
-+      - description: MX performance point
-+
- required:
-   - compatible
-   - clocks
-+  - power-domains
-+  - required-opps
- 
- allOf:
-   - $ref: qcom,gcc.yaml#
-@@ -43,6 +55,7 @@ examples:
-     #include <dt-bindings/clock/qcom,milos-gcc.h>
-     #include <dt-bindings/interconnect/qcom,icc.h>
-     #include <dt-bindings/interconnect/qcom,milos-rpmh.h>
-+    #include <dt-bindings/power/qcom,rpmhpd.h>
-     clock-controller@adb0000 {
-         compatible = "qcom,milos-camcc";
-         reg = <0x0adb0000 0x40000>;
-@@ -51,6 +64,12 @@ examples:
-                  <&gcc GCC_CAMERA_AHB_CLK>;
-         interconnects = <&mmss_noc MASTER_CAMNOC_HF QCOM_ICC_TAG_ALWAYS
-                          &mmss_noc SLAVE_MNOC_HF_MEM_NOC QCOM_ICC_TAG_ALWAYS>;
-+
-+        power-domains = <&rpmhpd RPMHPD_CX>,
-+                        <&rpmhpd RPMHPD_MX>;
-+        required-opps = <&rpmhpd_opp_low_svs>,
-+                        <&rpmhpd_opp_low_svs>;
-+
-         #clock-cells = <1>;
-         #reset-cells = <1>;
-         #power-domain-cells = <1>;
--- 
-2.56.0
-
-
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: Taniya Das <taniya.das@oss.qualcomm.com>
-Date: Thu, 6 Aug 2026 16:04:07 +0530
-Subject: dt-bindings: clock: qcom,milos-videocc: Add missing power-domains
- support
-
-The Milos video clock controller requires the CX and MX power
-domains, along with their performance state votes, to be enabled
-before the clock controller can be accessed.
-
-Document the 'power-domains' and 'required-opps' properties and add
-them to the required properties list and example. Since these
-properties become required for the already-documented
-qcom,milos-videocc compatible, this is an ABI break for any devicetree
-using this binding without specifying them.
-
-Fixes: a4937e974186 ("dt-bindings: clock: qcom: document the Milos Video Clock Controller")
-Reviewed-by: Krzysztof Kozlowski <krzysztof.kozlowski@oss.qualcomm.com>
-Signed-off-by: Taniya Das <taniya.das@oss.qualcomm.com>
----
- .../bindings/clock/qcom,milos-videocc.yaml    | 19 +++++++++++++++++++
- 1 file changed, 19 insertions(+)
-
-diff --git a/Documentation/devicetree/bindings/clock/qcom,milos-videocc.yaml b/Documentation/devicetree/bindings/clock/qcom,milos-videocc.yaml
-index 14c31efe1308aadbea61eb7be7e56039a923aec5..4d8d109cd304ef0f5afc5c3fc7961a6156003d4b 100644
---- a/Documentation/devicetree/bindings/clock/qcom,milos-videocc.yaml
-+++ b/Documentation/devicetree/bindings/clock/qcom,milos-videocc.yaml
-@@ -26,9 +26,21 @@ properties:
-       - description: Sleep clock source
-       - description: Video AHB clock from GCC
- 
-+  power-domains:
-+    items:
-+      - description: CX power domain
-+      - description: MX power domain
-+
-+  required-opps:
-+    items:
-+      - description: CX performance point
-+      - description: MX performance point
-+
- required:
-   - compatible
-   - clocks
-+  - power-domains
-+  - required-opps
- 
- allOf:
-   - $ref: qcom,gcc.yaml#
-@@ -38,6 +50,7 @@ unevaluatedProperties: false
- examples:
-   - |
-     #include <dt-bindings/clock/qcom,milos-gcc.h>
-+    #include <dt-bindings/power/qcom,rpmhpd.h>
-     clock-controller@aaf0000 {
-         compatible = "qcom,milos-videocc";
-         reg = <0x0aaf0000 0x10000>;
-@@ -45,6 +58,12 @@ examples:
-                  <&bi_tcxo_ao_div2>,
-                  <&sleep_clk>,
-                  <&gcc GCC_VIDEO_AHB_CLK>;
-+
-+        power-domains = <&rpmhpd RPMHPD_CX>,
-+                        <&rpmhpd RPMHPD_MX>;
-+        required-opps = <&rpmhpd_opp_low_svs>,
-+                        <&rpmhpd_opp_low_svs>;
-+
-         #clock-cells = <1>;
-         #reset-cells = <1>;
-         #power-domain-cells = <1>;
--- 
-2.56.0
-
-
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: Taniya Das <taniya.das@oss.qualcomm.com>
-Date: Thu, 6 Aug 2026 16:04:08 +0530
-Subject: arm64: dts: qcom: milos: Add power-domains for camcc and videocc
-
-The Milos camera and video clock controllers operate on the CX and MX
-power rails, and require these power domains along with their
-associated performance state votes to be specified for accessing the
-clock controller and its GDSC. Add the 'power-domains' and
-'required-opps' properties to the camcc and videocc nodes.
-
-Fixes: d9d59d105f98 ("arm64: dts: qcom: Add initial Milos dtsi")
-Reviewed-by: Jagadeesh Kona <jagadeesh.kona@oss.qualcomm.com>
-Reviewed-by: Abel Vesa <abel.vesa@oss.qualcomm.com>
-Signed-off-by: Taniya Das <taniya.das@oss.qualcomm.com>
----
- arch/arm64/boot/dts/qcom/milos.dtsi | 10 ++++++++++
- 1 file changed, 10 insertions(+)
-
-diff --git a/arch/arm64/boot/dts/qcom/milos.dtsi b/arch/arm64/boot/dts/qcom/milos.dtsi
-index aad8bf6789162f5dcabbb7d4a8efe180f86d4b46..f3af1d759e09837de457522af47c74431e8d3fdc 100644
---- a/arch/arm64/boot/dts/qcom/milos.dtsi
-+++ b/arch/arm64/boot/dts/qcom/milos.dtsi
-@@ -1949,6 +1949,11 @@ videocc: clock-controller@aaf0000 {
- 				 <&sleep_clk>,
- 				 <&gcc GCC_VIDEO_AHB_CLK>;
- 
-+			power-domains = <&rpmhpd RPMHPD_CX>,
-+				<&rpmhpd RPMHPD_MX>;
-+			required-opps = <&rpmhpd_opp_low_svs>,
-+				<&rpmhpd_opp_low_svs>;
-+
- 			#clock-cells = <1>;
- 			#reset-cells = <1>;
- 			#power-domain-cells = <1>;
-@@ -2031,6 +2036,11 @@ camcc: clock-controller@adb0000 {
- 			interconnects = <&mmss_noc MASTER_CAMNOC_HF QCOM_ICC_TAG_ALWAYS
- 					 &mmss_noc SLAVE_MNOC_HF_MEM_NOC QCOM_ICC_TAG_ALWAYS>;
- 
-+			power-domains = <&rpmhpd RPMHPD_CX>,
-+				<&rpmhpd RPMHPD_MX>;
-+			required-opps = <&rpmhpd_opp_low_svs>,
-+				<&rpmhpd_opp_low_svs>;
-+
- 			#clock-cells = <1>;
- 			#reset-cells = <1>;
- 			#power-domain-cells = <1>;
--- 
-2.56.0
-
-
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: Taniya Das <taniya.das@oss.qualcomm.com>
 Date: Thu, 6 Aug 2026 16:04:09 +0530
 Subject: dt-bindings: clock: qcom: Add video clock controller on Qualcomm
  Eliza SoC
@@ -52822,7 +52641,7 @@ Signed-off-by: Taniya Das <taniya.das@oss.qualcomm.com>
  create mode 100644 drivers/clk/qcom/videocc-eliza.c
 
 diff --git a/drivers/clk/qcom/Kconfig b/drivers/clk/qcom/Kconfig
-index d1fc9bf87126b2588195558588142aebd57c0f52..638912172e1ed0d4174ca2fdeaca3ce6741d0723 100644
+index 283cca5aca0e9ed9bfe8ad9b18d1b01948427e0e..038c698067a5564a16292c862cf4504b6203ecfd 100644
 --- a/drivers/clk/qcom/Kconfig
 +++ b/drivers/clk/qcom/Kconfig
 @@ -59,6 +59,16 @@ config CLK_GLYMUR_CAMCC
@@ -53287,7 +53106,7 @@ Signed-off-by: Taniya Das <taniya.das@oss.qualcomm.com>
  create mode 100644 drivers/clk/qcom/gpucc-eliza.c
 
 diff --git a/drivers/clk/qcom/Kconfig b/drivers/clk/qcom/Kconfig
-index 638912172e1ed0d4174ca2fdeaca3ce6741d0723..c182668b38d0d7be4c5d04fd05e19d8728340ae5 100644
+index 038c698067a5564a16292c862cf4504b6203ecfd..f0b46b29f5e1ec26bb4821b67b677ad2b8f7fc56 100644
 --- a/drivers/clk/qcom/Kconfig
 +++ b/drivers/clk/qcom/Kconfig
 @@ -39,6 +39,16 @@ config CLK_ELIZA_GCC
@@ -53959,7 +53778,7 @@ Signed-off-by: Taniya Das <taniya.das@oss.qualcomm.com>
  create mode 100644 drivers/clk/qcom/camcc-eliza.c
 
 diff --git a/drivers/clk/qcom/Kconfig b/drivers/clk/qcom/Kconfig
-index c182668b38d0d7be4c5d04fd05e19d8728340ae5..db442875069140596bebd3570ecfd611f30e2a68 100644
+index f0b46b29f5e1ec26bb4821b67b677ad2b8f7fc56..450bd7282d072dd614e5d979ee9c66cc78302685 100644
 --- a/drivers/clk/qcom/Kconfig
 +++ b/drivers/clk/qcom/Kconfig
 @@ -19,6 +19,17 @@ menuconfig COMMON_CLK_QCOM
@@ -57291,7 +57110,7 @@ Signed-off-by: Taniya Das <taniya.das@oss.qualcomm.com>
  1 file changed, 75 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/qcom/eliza.dtsi b/arch/arm64/boot/dts/qcom/eliza.dtsi
-index 66ea4aaafd73a37303c1875361b7c03f09d58432..94297e05677aeb5b684c5e7cf0cf677dc93180bf 100644
+index 45853c11a03c10e81dbf5fbad37d1c7dfa816d6a..17c8c932ff2d553eaca3cb0a6f454b89caa9d078 100644
 --- a/arch/arm64/boot/dts/qcom/eliza.dtsi
 +++ b/arch/arm64/boot/dts/qcom/eliza.dtsi
 @@ -4,9 +4,13 @@
@@ -57411,7 +57230,7 @@ Signed-off-by: Akhil P Oommen <akhilpo@oss.qualcomm.com>
  1 file changed, 38 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/qcom/eliza.dtsi b/arch/arm64/boot/dts/qcom/eliza.dtsi
-index 94297e05677aeb5b684c5e7cf0cf677dc93180bf..22bb1e947545ad09f767fbdf2ef53a3ea2bdba90 100644
+index 17c8c932ff2d553eaca3cb0a6f454b89caa9d078..04ee7ec4037703b933b1d75addfb72c9ae76ad4c 100644
 --- a/arch/arm64/boot/dts/qcom/eliza.dtsi
 +++ b/arch/arm64/boot/dts/qcom/eliza.dtsi
 @@ -2914,6 +2914,44 @@ mdss_dp0_out: endpoint {
@@ -57485,7 +57304,7 @@ Signed-off-by: Akhil P Oommen <akhilpo@oss.qualcomm.com>
  1 file changed, 152 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/qcom/eliza.dtsi b/arch/arm64/boot/dts/qcom/eliza.dtsi
-index 22bb1e947545ad09f767fbdf2ef53a3ea2bdba90..fd84a62cfff06a36140e0c9d5526fd3f9f0b0ae3 100644
+index 04ee7ec4037703b933b1d75addfb72c9ae76ad4c..aecfa0f6d63c9a1b36d9b5fb2e0b6f7aa2b18692 100644
 --- a/arch/arm64/boot/dts/qcom/eliza.dtsi
 +++ b/arch/arm64/boot/dts/qcom/eliza.dtsi
 @@ -4088,6 +4088,158 @@ nsp_noc: interconnect@320c0000 {
@@ -57670,7 +57489,7 @@ Signed-off-by: Akhil P Oommen <akhilpo@oss.qualcomm.com>
  1 file changed, 17 insertions(+), 2 deletions(-)
 
 diff --git a/arch/arm64/boot/dts/qcom/eliza.dtsi b/arch/arm64/boot/dts/qcom/eliza.dtsi
-index fd84a62cfff06a36140e0c9d5526fd3f9f0b0ae3..ad93b5f96a942148182289017ab1cbf82b71433e 100644
+index aecfa0f6d63c9a1b36d9b5fb2e0b6f7aa2b18692..e59a7a284ff80d4a4bf3b7e9592e6400d6f799ae 100644
 --- a/arch/arm64/boot/dts/qcom/eliza.dtsi
 +++ b/arch/arm64/boot/dts/qcom/eliza.dtsi
 @@ -23,6 +23,7 @@
@@ -57763,7 +57582,7 @@ Signed-off-by: Teguh Sobirin <teguh@sobir.in>
  1 file changed, 47 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/qcom/eliza.dtsi b/arch/arm64/boot/dts/qcom/eliza.dtsi
-index ad93b5f96a942148182289017ab1cbf82b71433e..be59895768ced8a33bd048c9f335e0d428e93faf 100644
+index e59a7a284ff80d4a4bf3b7e9592e6400d6f799ae..a784a37278884f9492b1c7f96e9cd7eaea575308 100644
 --- a/arch/arm64/boot/dts/qcom/eliza.dtsi
 +++ b/arch/arm64/boot/dts/qcom/eliza.dtsi
 @@ -1600,6 +1600,39 @@ &clk_virt SLAVE_QUP_CORE_1 QCOM_ICC_TAG_ALWAYS>,
@@ -57852,7 +57671,7 @@ Signed-off-by: Teguh Sobirin <teguh@sobir.in>
  1 file changed, 29 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/qcom/eliza.dtsi b/arch/arm64/boot/dts/qcom/eliza.dtsi
-index be59895768ced8a33bd048c9f335e0d428e93faf..cb83a0649a651d95e603a40dc82aafcbb28aaafb 100644
+index a784a37278884f9492b1c7f96e9cd7eaea575308..e5a97a18f5fb905e9de5ebf9ef6993565dd5d437 100644
 --- a/arch/arm64/boot/dts/qcom/eliza.dtsi
 +++ b/arch/arm64/boot/dts/qcom/eliza.dtsi
 @@ -919,6 +919,28 @@ &config_noc SLAVE_QUP_2 QCOM_ICC_TAG_ACTIVE_ONLY>,
@@ -58089,7 +57908,7 @@ Signed-off-by: Teguh Sobirin <teguh@sobir.in>
  1 file changed, 22 insertions(+)
 
 diff --git a/sound/soc/codecs/es8326.c b/sound/soc/codecs/es8326.c
-index b6eadc2e96598f90e7cb81223ad5f9d5a17dbb7c..5fdce6cd7f8cb08102b927a722be3ef27820f2d5 100644
+index 61396671cf9f335c6409ef3813a83233d4c08269..3cd2c255cc080c5d2a8fb08793a57123b64609bc 100644
 --- a/sound/soc/codecs/es8326.c
 +++ b/sound/soc/codecs/es8326.c
 @@ -12,6 +12,7 @@
@@ -58109,7 +57928,7 @@ index b6eadc2e96598f90e7cb81223ad5f9d5a17dbb7c..5fdce6cd7f8cb08102b927a722be3ef2
  	struct i2c_client *i2c;
  	struct regmap *regmap;
  	struct snd_soc_component *component;
-@@ -1285,6 +1288,19 @@ static int es8326_i2c_probe(struct i2c_client *i2c)
+@@ -1295,6 +1298,19 @@ static int es8326_i2c_probe(struct i2c_client *i2c)
  	if (!es8326)
  		return -ENOMEM;
  
@@ -58129,7 +57948,7 @@ index b6eadc2e96598f90e7cb81223ad5f9d5a17dbb7c..5fdce6cd7f8cb08102b927a722be3ef2
  	i2c_set_clientdata(i2c, es8326);
  	es8326->i2c = i2c;
  	mutex_init(&es8326->lock);
-@@ -1354,7 +1370,13 @@ static void es8326_i2c_shutdown(struct i2c_client *i2c)
+@@ -1364,7 +1380,13 @@ static void es8326_i2c_shutdown(struct i2c_client *i2c)
  
  static void es8326_i2c_remove(struct i2c_client *i2c)
  {
@@ -58164,11 +57983,11 @@ Signed-off-by: Teguh Sobirin <teguh@sobir.in>
  1 file changed, 1 insertion(+)
 
 diff --git a/drivers/ufs/host/ufs-qcom.c b/drivers/ufs/host/ufs-qcom.c
-index 954be9343f42ac14533fb6b585fa1662d0f4c352..9bda76403c55e6c0c195a491eb4a37ed030b6028 100644
+index 08f83d789e46e21adc15792a80caa604ce09ff54..8a692cd7f041377eac1d011e47378dd01980a00e 100644
 --- a/drivers/ufs/host/ufs-qcom.c
 +++ b/drivers/ufs/host/ufs-qcom.c
-@@ -3014,6 +3014,7 @@ static const struct of_device_id ufs_qcom_of_match[] __maybe_unused = {
- 	{ .compatible = "qcom,ufshc" },
+@@ -3019,6 +3019,7 @@ static const struct of_device_id ufs_qcom_of_match[] __maybe_unused = {
+ 	{ .compatible = "qcom,milos-ufshc", .data = &ufs_qcom_milos_drvdata },
  	{ .compatible = "qcom,sm8550-ufshc", .data = &ufs_qcom_sm8550_drvdata },
  	{ .compatible = "qcom,sm8650-ufshc", .data = &ufs_qcom_sm8550_drvdata },
 +	{ .compatible = "qcom,eliza-ufshc", .data = &ufs_qcom_sm8550_drvdata },
@@ -58317,7 +58136,7 @@ Signed-off-by: Teguh Sobirin <teguh@sobir.in>
  create mode 100644 drivers/media/platform/qcom/iris/iris_platform_eliza.h
 
 diff --git a/drivers/media/platform/qcom/iris/iris_platform_common.h b/drivers/media/platform/qcom/iris/iris_platform_common.h
-index 9748095091461ba13443c63955a42906fa4f050c..69c239c60b9d763e5e2fd0c16de0e95482414b58 100644
+index a9453d539fc232d4b0efcbfdc757542d0ff13f06..6f54d471e23994143038c7c26ca54550c5c28d2c 100644
 --- a/drivers/media/platform/qcom/iris/iris_platform_common.h
 +++ b/drivers/media/platform/qcom/iris/iris_platform_common.h
 @@ -54,6 +54,7 @@ extern const struct iris_firmware_data iris_hfi_gen1_data;
@@ -58361,7 +58180,7 @@ index 0000000000000000000000000000000000000000..14b2b2325d73f5323a09a08edea1a306
 +
 +#endif
 diff --git a/drivers/media/platform/qcom/iris/iris_platform_vpu3x.c b/drivers/media/platform/qcom/iris/iris_platform_vpu3x.c
-index 74626b35d9cb35cef91ba4d0608bd1eb58ba7194..79148ca99be65e1481e90e225c20d2d3f25d29a7 100644
+index 2c63adbc55791d5253b14096f9c3ce515f934a4e..3fd846a6bbdcd6855b31ff5fd60fdb8fc498ccbe 100644
 --- a/drivers/media/platform/qcom/iris/iris_platform_vpu3x.c
 +++ b/drivers/media/platform/qcom/iris/iris_platform_vpu3x.c
 @@ -12,6 +12,7 @@
@@ -58396,7 +58215,7 @@ index 74626b35d9cb35cef91ba4d0608bd1eb58ba7194..79148ca99be65e1481e90e225c20d2d3
 + * - opp_pd_tbl on MX/CX (no MXC/MMCX rails)
 + */
 +const struct iris_platform_data eliza_data = {
-+	.firmware_desc_gen2 = &iris_vpu30_p2_gen2_desc,
++	.firmware_desc = &iris_vpu30_p2_gen2_desc,
 +	.vpu_ops = &iris_vpu33_ops,
 +	.icc_tbl = iris_icc_info_vpu3x,
 +	.icc_tbl_size = ARRAY_SIZE(iris_icc_info_vpu3x),
@@ -58427,13 +58246,13 @@ index 74626b35d9cb35cef91ba4d0608bd1eb58ba7194..79148ca99be65e1481e90e225c20d2d3
 +};
 +
  const struct iris_platform_data qcs8300_data = {
- 	.firmware_desc_gen2 = &iris_vpu30_p4_s6_gen2_desc,
+ 	.firmware_desc = &iris_vpu30_p4_s6_gen2_desc,
  	.vpu_ops = &iris_vpu3_ops,
 diff --git a/drivers/media/platform/qcom/iris/iris_probe.c b/drivers/media/platform/qcom/iris/iris_probe.c
-index 6581a969fe3fbb79c5efe226932bccc81e0111b9..abcc4126329ad44b63ee0b8668cab4b6ca371160 100644
+index 5e5d77736d5fa590da24d6b4e0f773f41aeb9acd..5b1e84761ad28888a0142fa7795374b9f9c221b6 100644
 --- a/drivers/media/platform/qcom/iris/iris_probe.c
 +++ b/drivers/media/platform/qcom/iris/iris_probe.c
-@@ -416,6 +416,10 @@ static const struct dev_pm_ops iris_pm_ops = {
+@@ -422,6 +422,10 @@ static const struct dev_pm_ops iris_pm_ops = {
  };
  
  static const struct of_device_id iris_dt_match[] = {
@@ -58468,7 +58287,7 @@ Signed-off-by: Teguh Sobirin <teguh@sobir.in>
  1 file changed, 90 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/qcom/eliza.dtsi b/arch/arm64/boot/dts/qcom/eliza.dtsi
-index cb83a0649a651d95e603a40dc82aafcbb28aaafb..02371a4618c19ee791d19847e0a8c162dfb94972 100644
+index e5a97a18f5fb905e9de5ebf9ef6993565dd5d437..729ecabd05d809d2d7314836e22d3dd9d851db46 100644
 --- a/arch/arm64/boot/dts/qcom/eliza.dtsi
 +++ b/arch/arm64/boot/dts/qcom/eliza.dtsi
 @@ -3025,6 +3025,96 @@ gpucc: clock-controller@3d90000 {
@@ -58595,11 +58414,11 @@ Signed-off-by: Teguh Sobirin <teguh@sobir.in>
  1 file changed, 2 insertions(+)
 
 diff --git a/sound/soc/qcom/common.c b/sound/soc/qcom/common.c
-index d9f256d5197332bd4fc0b7541b2fc9dcd53c4046..c445a5fd0408d62ed803816b03c5bc0074786e33 100644
+index 83b745f617a86a00d9514f7d2adaabf7e89ffcd5..e7c547b92a4f5174182c3e18e3bfe08ca42ac06b 100644
 --- a/sound/soc/qcom/common.c
 +++ b/sound/soc/qcom/common.c
-@@ -370,6 +370,8 @@ int qcom_snd_wcd_jack_setup(struct snd_soc_pcm_runtime *rtd,
- 	}
+@@ -417,6 +417,8 @@ int qcom_snd_wcd_jack_setup(struct snd_soc_pcm_runtime *rtd,
+ 		return rval;
  
  	switch (cpu_dai->id) {
 +	case QUATERNARY_MI2S_RX:
@@ -58723,7 +58542,7 @@ Signed-off-by: Abel Vesa <abel.vesa@oss.qualcomm.com>
  1 file changed, 75 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/qcom/eliza.dtsi b/arch/arm64/boot/dts/qcom/eliza.dtsi
-index 02371a4618c19ee791d19847e0a8c162dfb94972..d7db96410e25c04acf9b0cde0e9030b119ef2530 100644
+index 729ecabd05d809d2d7314836e22d3dd9d851db46..139be6556115f4d27befa28ba916b26ccf9c4b81 100644
 --- a/arch/arm64/boot/dts/qcom/eliza.dtsi
 +++ b/arch/arm64/boot/dts/qcom/eliza.dtsi
 @@ -641,6 +641,30 @@ smp2p_adsp_in: slave-kernel {
@@ -58952,10 +58771,10 @@ index ee87f00bc5de9617019870e90258caf2bf3b19b9..881478083ca0f0263087ada5de6f97a8
  
  	mhi_ctrl->iova_start = 0;
 diff --git a/drivers/net/wireless/ath/ath12k/pci.c b/drivers/net/wireless/ath/ath12k/pci.c
-index 8978edb44ceca051931f04cf51a032338859ea7d..03734c4b3d72f47bf682e06a3792c383b720849c 100644
+index 12bbb75570f1f2494793d4e97fcf3c115e488ba1..d6d67dbf6738a6bfe5bb1614c47c9811ce5e02d1 100644
 --- a/drivers/net/wireless/ath/ath12k/pci.c
 +++ b/drivers/net/wireless/ath/ath12k/pci.c
-@@ -344,13 +344,12 @@ static void ath12k_pci_free_irq(struct ath12k_base *ab)
+@@ -349,13 +349,12 @@ static void ath12k_pci_free_irq(struct ath12k_base *ab)
  
  static void ath12k_pci_ce_irq_enable(struct ath12k_base *ab, u16 ce_id)
  {
@@ -58970,7 +58789,7 @@ index 8978edb44ceca051931f04cf51a032338859ea7d..03734c4b3d72f47bf682e06a3792c383
  		return;
  
  	irq_idx = ATH12K_PCI_IRQ_CE0_OFFSET + ce_id;
-@@ -359,13 +358,12 @@ static void ath12k_pci_ce_irq_enable(struct ath12k_base *ab, u16 ce_id)
+@@ -364,13 +363,12 @@ static void ath12k_pci_ce_irq_enable(struct ath12k_base *ab, u16 ce_id)
  
  static void ath12k_pci_ce_irq_disable(struct ath12k_base *ab, u16 ce_id)
  {
@@ -58985,7 +58804,7 @@ index 8978edb44ceca051931f04cf51a032338859ea7d..03734c4b3d72f47bf682e06a3792c383
  		return;
  
  	irq_idx = ATH12K_PCI_IRQ_CE0_OFFSET + ce_id;
-@@ -430,13 +428,12 @@ static irqreturn_t ath12k_pci_ce_interrupt_handler(int irq, void *arg)
+@@ -435,13 +433,12 @@ static irqreturn_t ath12k_pci_ce_interrupt_handler(int irq, void *arg)
  
  static void ath12k_pci_ext_grp_disable(struct ath12k_ext_irq_grp *irq_grp)
  {
@@ -59000,7 +58819,7 @@ index 8978edb44ceca051931f04cf51a032338859ea7d..03734c4b3d72f47bf682e06a3792c383
  		return;
  
  	for (i = 0; i < irq_grp->num_irq; i++)
-@@ -465,13 +462,12 @@ static void __ath12k_pci_ext_irq_disable(struct ath12k_base *ab)
+@@ -470,13 +467,12 @@ static void __ath12k_pci_ext_irq_disable(struct ath12k_base *ab)
  
  static void ath12k_pci_ext_grp_enable(struct ath12k_ext_irq_grp *irq_grp)
  {
@@ -59015,7 +58834,7 @@ index 8978edb44ceca051931f04cf51a032338859ea7d..03734c4b3d72f47bf682e06a3792c383
  		return;
  
  	for (i = 0; i < irq_grp->num_irq; i++)
-@@ -539,7 +535,6 @@ static irqreturn_t ath12k_pci_ext_interrupt_handler(int irq, void *arg)
+@@ -544,7 +540,6 @@ static irqreturn_t ath12k_pci_ext_interrupt_handler(int irq, void *arg)
  
  static int ath12k_pci_ext_irq_config(struct ath12k_base *ab)
  {
@@ -59023,7 +58842,7 @@ index 8978edb44ceca051931f04cf51a032338859ea7d..03734c4b3d72f47bf682e06a3792c383
  	int i, j, n, ret, num_vectors = 0;
  	u32 user_base_data = 0, base_vector = 0, base_idx;
  	struct ath12k_ext_irq_grp *irq_grp;
-@@ -602,7 +597,7 @@ static int ath12k_pci_ext_irq_config(struct ath12k_base *ab)
+@@ -605,7 +600,7 @@ static int ath12k_pci_ext_irq_config(struct ath12k_base *ab)
  
  			irq_set_status_flags(irq, IRQ_DISABLE_UNLAZY);
  			ret = request_irq(irq, ath12k_pci_ext_interrupt_handler,
@@ -59032,7 +58851,7 @@ index 8978edb44ceca051931f04cf51a032338859ea7d..03734c4b3d72f47bf682e06a3792c383
  					  "DP_EXT_IRQ", irq_grp);
  			if (ret) {
  				ath12k_err(ab, "failed request irq %d: %d\n",
-@@ -629,7 +624,7 @@ static int ath12k_pci_ext_irq_config(struct ath12k_base *ab)
+@@ -634,7 +629,7 @@ static int ath12k_pci_ext_irq_config(struct ath12k_base *ab)
  static int ath12k_pci_set_irq_affinity_hint(struct ath12k_pci *ab_pci,
  					    const struct cpumask *m)
  {
@@ -59041,7 +58860,7 @@ index 8978edb44ceca051931f04cf51a032338859ea7d..03734c4b3d72f47bf682e06a3792c383
  		return 0;
  
  	return irq_set_affinity_and_hint(ab_pci->pdev->irq, m);
-@@ -637,7 +632,6 @@ static int ath12k_pci_set_irq_affinity_hint(struct ath12k_pci *ab_pci,
+@@ -642,7 +637,6 @@ static int ath12k_pci_set_irq_affinity_hint(struct ath12k_pci *ab_pci,
  
  static int ath12k_pci_config_irq(struct ath12k_base *ab)
  {
@@ -59049,7 +58868,7 @@ index 8978edb44ceca051931f04cf51a032338859ea7d..03734c4b3d72f47bf682e06a3792c383
  	struct ath12k_ce_pipe *ce_pipe;
  	u32 msi_data_start;
  	u32 msi_data_count, msi_data_idx;
-@@ -666,7 +660,7 @@ static int ath12k_pci_config_irq(struct ath12k_base *ab)
+@@ -671,7 +665,7 @@ static int ath12k_pci_config_irq(struct ath12k_base *ab)
  		INIT_WORK(&ce_pipe->intr_wq, ath12k_pci_ce_workqueue);
  
  		ret = request_irq(irq, ath12k_pci_ce_interrupt_handler,
@@ -59058,7 +58877,7 @@ index 8978edb44ceca051931f04cf51a032338859ea7d..03734c4b3d72f47bf682e06a3792c383
  				  ce_pipe);
  		if (ret) {
  			ath12k_err(ab, "failed to request irq %d: %d\n",
-@@ -750,7 +744,7 @@ static void ath12k_pci_msi_disable(struct ath12k_pci *ab_pci)
+@@ -759,7 +753,7 @@ static void ath12k_pci_msi_disable(struct ath12k_pci *ab_pci)
  static int ath12k_pci_msi_alloc(struct ath12k_pci *ab_pci)
  {
  	struct ath12k_base *ab = ab_pci->ab;
@@ -59067,7 +58886,7 @@ index 8978edb44ceca051931f04cf51a032338859ea7d..03734c4b3d72f47bf682e06a3792c383
  	struct msi_desc *msi_desc;
  	int num_vectors;
  	int ret;
-@@ -761,8 +755,8 @@ static int ath12k_pci_msi_alloc(struct ath12k_pci *ab_pci)
+@@ -770,8 +764,8 @@ static int ath12k_pci_msi_alloc(struct ath12k_pci *ab_pci)
  					    PCI_IRQ_MSI);
  
  	if (num_vectors == msi_config->total_vectors) {
@@ -59078,7 +58897,7 @@ index 8978edb44ceca051931f04cf51a032338859ea7d..03734c4b3d72f47bf682e06a3792c383
  	} else {
  		num_vectors = pci_alloc_irq_vectors(ab_pci->pdev,
  						    1,
-@@ -772,9 +766,9 @@ static int ath12k_pci_msi_alloc(struct ath12k_pci *ab_pci)
+@@ -781,9 +775,9 @@ static int ath12k_pci_msi_alloc(struct ath12k_pci *ab_pci)
  			ret = -EINVAL;
  			goto reset_msi_config;
  		}
@@ -59091,7 +58910,7 @@ index 8978edb44ceca051931f04cf51a032338859ea7d..03734c4b3d72f47bf682e06a3792c383
  		ath12k_dbg(ab, ATH12K_DBG_PCI, "request MSI one vector\n");
  	}
  
-@@ -789,11 +783,11 @@ static int ath12k_pci_msi_alloc(struct ath12k_pci *ab_pci)
+@@ -798,11 +792,11 @@ static int ath12k_pci_msi_alloc(struct ath12k_pci *ab_pci)
  		goto free_msi_vector;
  	}
  
@@ -59105,7 +58924,7 @@ index 8978edb44ceca051931f04cf51a032338859ea7d..03734c4b3d72f47bf682e06a3792c383
  
  	return 0;
  
-@@ -820,10 +814,10 @@ static int ath12k_pci_config_msi_data(struct ath12k_pci *ab_pci)
+@@ -829,10 +823,10 @@ static int ath12k_pci_config_msi_data(struct ath12k_pci *ab_pci)
  		return -EINVAL;
  	}
  
@@ -59118,7 +58937,7 @@ index 8978edb44ceca051931f04cf51a032338859ea7d..03734c4b3d72f47bf682e06a3792c383
  
  	return 0;
  }
-@@ -1021,15 +1015,14 @@ int ath12k_pci_get_user_msi_assignment(struct ath12k_base *ab, char *user_name,
+@@ -1030,15 +1024,14 @@ int ath12k_pci_get_user_msi_assignment(struct ath12k_base *ab, char *user_name,
  				       int *num_vectors, u32 *user_base_data,
  				       u32 *base_vector)
  {
@@ -59136,7 +58955,7 @@ index 8978edb44ceca051931f04cf51a032338859ea7d..03734c4b3d72f47bf682e06a3792c383
  
  			ath12k_dbg(ab, ATH12K_DBG_PCI,
  				   "Assign MSI to user: %s, num_vectors: %d, user_base_data: %u, base_vector: %u\n",
-@@ -1151,7 +1144,7 @@ int ath12k_pci_start(struct ath12k_base *ab)
+@@ -1160,7 +1153,7 @@ int ath12k_pci_start(struct ath12k_base *ab)
  
  	set_bit(ATH12K_PCI_FLAG_INIT_DONE, &ab_pci->flags);
  
@@ -59251,7 +59070,7 @@ index 1bf13498b7bf78f58d00f69c024fb5e1910e6b8b..7715b0b58caddab84e808d46fcb30907
  	struct ath12k_wmi_target_cap_arg target_caps;
  	u32 ext_service_bitmap[WMI_SERVICE_EXT_BM_SIZE];
 diff --git a/drivers/net/wireless/ath/ath12k/pci.c b/drivers/net/wireless/ath/ath12k/pci.c
-index 03734c4b3d72f47bf682e06a3792c383b720849c..ad0362d302ab7fd4a2c9e376dfbd9ffa5b42018b 100644
+index d6d67dbf6738a6bfe5bb1614c47c9811ce5e02d1..aa1a26df8b9b43dda0cca00e5a5a6588e92ba798 100644
 --- a/drivers/net/wireless/ath/ath12k/pci.c
 +++ b/drivers/net/wireless/ath/ath12k/pci.c
 @@ -26,8 +26,8 @@
@@ -59265,7 +59084,7 @@ index 03734c4b3d72f47bf682e06a3792c383b720849c..ad0362d302ab7fd4a2c9e376dfbd9ffa
  #define WINDOW_STATIC_MASK		GENMASK(31, 6)
  
  /* BAR0 + 4k is always accessible, and no
-@@ -1571,6 +1571,7 @@ static int ath12k_pci_probe(struct pci_dev *pdev,
+@@ -1580,6 +1580,7 @@ static int ath12k_pci_probe(struct pci_dev *pdev,
  
  	ab_pci->device_family_ops = &ath12k_pci_family_drivers[device_id]->ops;
  	ab_pci->reg_base = ath12k_pci_family_drivers[device_id]->reg_base;
@@ -59310,7 +59129,7 @@ Signed-off-by: Teguh Sobirin <teguh@sobir.in>
  2 files changed, 12 insertions(+), 4 deletions(-)
 
 diff --git a/drivers/net/wireless/ath/ath12k/pci.c b/drivers/net/wireless/ath/ath12k/pci.c
-index ad0362d302ab7fd4a2c9e376dfbd9ffa5b42018b..07a1052aaa712e2db1929d653406bd569f7d4108 100644
+index aa1a26df8b9b43dda0cca00e5a5a6588e92ba798..27589a23a9e5a44e725a3b67a6efa4ba7afbd97f 100644
 --- a/drivers/net/wireless/ath/ath12k/pci.c
 +++ b/drivers/net/wireless/ath/ath12k/pci.c
 @@ -8,6 +8,7 @@
@@ -59321,16 +59140,16 @@ index ad0362d302ab7fd4a2c9e376dfbd9ffa5b42018b..07a1052aaa712e2db1929d653406bd56
  #include <linux/time.h>
  #include <linux/vmalloc.h>
  
-@@ -328,7 +329,7 @@ static void ath12k_pci_free_ext_irq(struct ath12k_base *ab)
+@@ -341,7 +342,7 @@ static void ath12k_pci_free_ext_irq(struct ath12k_base *ab, int num_ext_irq_grp)
  	}
  }
  
 -static void ath12k_pci_free_irq(struct ath12k_base *ab)
 +void ath12k_pci_free_irq(struct ath12k_base *ab)
  {
- 	int i, irq_idx;
- 
-@@ -630,7 +631,7 @@ static int ath12k_pci_set_irq_affinity_hint(struct ath12k_pci *ab_pci,
+ 	ath12k_pci_free_ce_irq(ab, ab->hw_params->ce_count);
+ 	ath12k_pci_free_ext_irq(ab, ATH12K_EXT_IRQ_GRP_NUM_MAX);
+@@ -635,7 +636,7 @@ static int ath12k_pci_set_irq_affinity_hint(struct ath12k_pci *ab_pci,
  	return irq_set_affinity_and_hint(ab_pci->pdev->irq, m);
  }
  
@@ -59339,7 +59158,7 @@ index ad0362d302ab7fd4a2c9e376dfbd9ffa5b42018b..07a1052aaa712e2db1929d653406bd56
  {
  	struct ath12k_ce_pipe *ce_pipe;
  	u32 msi_data_start;
-@@ -1006,9 +1007,11 @@ int ath12k_pci_map_service_to_pipe(struct ath12k_base *ab, u16 service_id,
+@@ -1015,9 +1016,11 @@ int ath12k_pci_map_service_to_pipe(struct ath12k_base *ab, u16 service_id,
  
  int ath12k_pci_get_msi_irq(struct device *dev, unsigned int vector)
  {
@@ -59388,10 +59207,10 @@ Signed-off-by: Teguh Sobirin <teguh@sobir.in>
  1 file changed, 4 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/net/wireless/ath/ath12k/pci.c b/drivers/net/wireless/ath/ath12k/pci.c
-index 07a1052aaa712e2db1929d653406bd569f7d4108..6fc387a121a73dec8a396ad04d1cf51448c217f8 100644
+index 27589a23a9e5a44e725a3b67a6efa4ba7afbd97f..c5a746840863a24233668e1a773347acb4be89c0 100644
 --- a/drivers/net/wireless/ath/ath12k/pci.c
 +++ b/drivers/net/wireless/ath/ath12k/pci.c
-@@ -999,7 +999,10 @@ int ath12k_pci_map_service_to_pipe(struct ath12k_base *ab, u16 service_id,
+@@ -1008,7 +1008,10 @@ int ath12k_pci_map_service_to_pipe(struct ath12k_base *ab, u16 service_id,
  		}
  	}
  
@@ -59424,10 +59243,10 @@ Signed-off-by: Teguh Sobirin <teguh@sobir.in>
  1 file changed, 6 insertions(+), 2 deletions(-)
 
 diff --git a/drivers/net/wireless/ath/ath12k/pci.c b/drivers/net/wireless/ath/ath12k/pci.c
-index 6fc387a121a73dec8a396ad04d1cf51448c217f8..3cace276cb8df4dcc8c4b19f873d304512ce78dd 100644
+index c5a746840863a24233668e1a773347acb4be89c0..778f1ef89b78d5fa3ecbc759a1c20599a002d481 100644
 --- a/drivers/net/wireless/ath/ath12k/pci.c
 +++ b/drivers/net/wireless/ath/ath12k/pci.c
-@@ -375,7 +375,9 @@ static void ath12k_pci_ce_irqs_disable(struct ath12k_base *ab)
+@@ -380,7 +380,9 @@ static void ath12k_pci_ce_irqs_disable(struct ath12k_base *ab)
  {
  	int i;
  
@@ -59438,7 +59257,7 @@ index 6fc387a121a73dec8a396ad04d1cf51448c217f8..3cace276cb8df4dcc8c4b19f873d3045
  
  	for (i = 0; i < ab->hw_params->ce_count; i++) {
  		if (ath12k_ce_get_attr_flags(ab, i) & CE_ATTR_DIS_INTR)
-@@ -951,7 +953,9 @@ static void ath12k_pci_cancel_workqueue(struct ath12k_base *ab)
+@@ -960,7 +962,9 @@ static void ath12k_pci_cancel_workqueue(struct ath12k_base *ab)
  		if (ath12k_ce_get_attr_flags(ab, i) & CE_ATTR_DIS_INTR)
  			continue;
  
@@ -60527,10 +60346,10 @@ Signed-off-by: Teguh Sobirin <teguh@sobir.in>
  6 files changed, 122 insertions(+)
 
 diff --git a/drivers/net/wireless/ath/ath12k/ahb.c b/drivers/net/wireless/ath/ath12k/ahb.c
-index d89a49c6ebb742823b440342fd1699db0c8d14b7..ea7f3e55615d7791896da8b14f7858d6b623d288 100644
+index 31009313e07b811a6839bc1d302023faa1a73296..77dbf799a2ca1c008342cf887dec71788567d329 100644
 --- a/drivers/net/wireless/ath/ath12k/ahb.c
 +++ b/drivers/net/wireless/ath/ath12k/ahb.c
-@@ -1278,6 +1278,7 @@ static void ath12k_ahb_remove_prepare(struct ath12k_base *ab)
+@@ -1311,6 +1311,7 @@ static void ath12k_ahb_remove_prepare(struct ath12k_base *ab)
  	set_bit(ATH12K_FLAG_UNREGISTERING, &ab->dev_flags);
  	cancel_work_sync(&ab->restart_work);
  	cancel_work_sync(&ab->qmi.event_work);
@@ -60538,7 +60357,7 @@ index d89a49c6ebb742823b440342fd1699db0c8d14b7..ea7f3e55615d7791896da8b14f7858d6
  }
  
  static void ath12k_ahb_free_resources(struct ath12k_base *ab)
-@@ -1301,6 +1302,8 @@ static void ath12k_ahb_remove(struct platform_device *pdev)
+@@ -1335,6 +1336,8 @@ static void ath12k_ahb_remove(struct platform_device *pdev)
  	struct ath12k_base *ab = platform_get_drvdata(pdev);
  
  	if (test_bit(ATH12K_FLAG_QMI_FAIL, &ab->dev_flags)) {
@@ -60548,7 +60367,7 @@ index d89a49c6ebb742823b440342fd1699db0c8d14b7..ea7f3e55615d7791896da8b14f7858d6
  		goto qmi_fail;
  	}
 diff --git a/drivers/net/wireless/ath/ath12k/core.c b/drivers/net/wireless/ath/ath12k/core.c
-index b25202effb0021b5bcad42eb048e1369bc046cef..b4ffa4fd3c5316a9a5ae61d70e50a2d8cbac4f9a 100644
+index e83a194b334f37893cb7347c02959a983c8428b7..5069a9f8aaef39c24f02856ded8f80145f312b07 100644
 --- a/drivers/net/wireless/ath/ath12k/core.c
 +++ b/drivers/net/wireless/ath/ath12k/core.c
 @@ -11,6 +11,7 @@
@@ -60801,7 +60620,7 @@ Signed-off-by: Teguh Sobirin <teguh@sobir.in>
  3 files changed, 30 insertions(+), 8 deletions(-)
 
 diff --git a/drivers/net/wireless/ath/ath12k/core.c b/drivers/net/wireless/ath/ath12k/core.c
-index b4ffa4fd3c5316a9a5ae61d70e50a2d8cbac4f9a..741976a9d0bc74bac169dd109d0aa8c9d2b6f7b7 100644
+index 5069a9f8aaef39c24f02856ded8f80145f312b07..03148dced3650f57279f7cb54d903d646714111c 100644
 --- a/drivers/net/wireless/ath/ath12k/core.c
 +++ b/drivers/net/wireless/ath/ath12k/core.c
 @@ -1326,7 +1326,15 @@ static void ath12k_core_trigger_partner(struct ath12k_base *ab)
@@ -60916,10 +60735,10 @@ Signed-off-by: Teguh Sobirin <teguh@sobir.in>
  2 files changed, 54 insertions(+)
 
 diff --git a/drivers/net/wireless/ath/ath12k/core.c b/drivers/net/wireless/ath/ath12k/core.c
-index 741976a9d0bc74bac169dd109d0aa8c9d2b6f7b7..f48216596c6c2fc0d0e72657b3a110f09e271143 100644
+index 03148dced3650f57279f7cb54d903d646714111c..1ec6aa221c24e4d72ed25c3a1b75ffe3ffbccccd 100644
 --- a/drivers/net/wireless/ath/ath12k/core.c
 +++ b/drivers/net/wireless/ath/ath12k/core.c
-@@ -1666,6 +1666,52 @@ static void ath12k_core_post_reconfigure_recovery(struct ath12k_base *ab)
+@@ -1665,6 +1665,52 @@ static void ath12k_core_post_reconfigure_recovery(struct ath12k_base *ab)
  	complete(&ab->driver_recovery);
  }
  
@@ -60972,7 +60791,7 @@ index 741976a9d0bc74bac169dd109d0aa8c9d2b6f7b7..f48216596c6c2fc0d0e72657b3a110f0
  static void ath12k_core_restart(struct work_struct *work)
  {
  	struct ath12k_base *ab = container_of(work, struct ath12k_base, restart_work);
-@@ -1676,6 +1722,7 @@ static void ath12k_core_restart(struct work_struct *work)
+@@ -1675,6 +1721,7 @@ static void ath12k_core_restart(struct work_struct *work)
  	ret = ath12k_core_reconfigure_on_crash(ab);
  	if (ret) {
  		ath12k_err(ab, "failed to reconfigure driver on crash recovery\n");
@@ -60980,7 +60799,7 @@ index 741976a9d0bc74bac169dd109d0aa8c9d2b6f7b7..f48216596c6c2fc0d0e72657b3a110f0
  		return;
  	}
  
-@@ -1704,6 +1751,7 @@ static void ath12k_core_restart(struct work_struct *work)
+@@ -1703,6 +1750,7 @@ static void ath12k_core_restart(struct work_struct *work)
  	}
  
  exit_restart:
@@ -61796,15 +61615,15 @@ on the hybrid bus.
 
 Signed-off-by: Teguh Sobirin <teguh@sobir.in>
 ---
- drivers/net/wireless/ath/ath12k/ahb.c        | 801 ++++++++++++++++++-
+ drivers/net/wireless/ath/ath12k/ahb.c        | 807 ++++++++++++++++++-
  drivers/net/wireless/ath/ath12k/ahb.h        |  30 +
  drivers/net/wireless/ath/ath12k/wifi7/ahb.c  |  22 +-
  drivers/net/wireless/ath/ath12k/wifi7/core.h |   3 +
  drivers/net/wireless/ath/ath12k/wifi7/pci.c  |   2 +-
- 5 files changed, 833 insertions(+), 25 deletions(-)
+ 5 files changed, 837 insertions(+), 27 deletions(-)
 
 diff --git a/drivers/net/wireless/ath/ath12k/ahb.c b/drivers/net/wireless/ath/ath12k/ahb.c
-index ea7f3e55615d7791896da8b14f7858d6b623d288..efa1b9b06502cf8507390d9a5f43c4b86e68418c 100644
+index 77dbf799a2ca1c008342cf887dec71788567d329..39cc3362028ae94184fd333e1f7b895574092843 100644
 --- a/drivers/net/wireless/ath/ath12k/ahb.c
 +++ b/drivers/net/wireless/ath/ath12k/ahb.c
 @@ -6,16 +6,22 @@
@@ -61830,7 +61649,7 @@ index ea7f3e55615d7791896da8b14f7858d6b623d288..efa1b9b06502cf8507390d9a5f43c4b8
  
  #define ATH12K_IRQ_CE0_OFFSET 4
  #define ATH12K_UPD_IRQ_WRD_LEN  18
-@@ -733,6 +739,690 @@ const struct ath12k_hif_ops ath12k_ahb_hif_ops = {
+@@ -763,6 +769,690 @@ const struct ath12k_hif_ops ath12k_ahb_hif_ops = {
  };
  EXPORT_SYMBOL(ath12k_ahb_hif_ops);
  
@@ -62521,7 +62340,7 @@ index ea7f3e55615d7791896da8b14f7858d6b623d288..efa1b9b06502cf8507390d9a5f43c4b8
  static irqreturn_t ath12k_userpd_irq_handler(int irq, void *data)
  {
  	struct ath12k_base *ab = data;
-@@ -1040,6 +1730,10 @@ static int ath12k_ahb_resource_init(struct ath12k_base *ab)
+@@ -1070,6 +1760,10 @@ static int ath12k_ahb_resource_init(struct ath12k_base *ab)
  	struct resource *mem_res;
  	int ret;
  
@@ -62532,7 +62351,7 @@ index ea7f3e55615d7791896da8b14f7858d6b623d288..efa1b9b06502cf8507390d9a5f43c4b8
  	ab->mem = devm_platform_get_and_ioremap_resource(pdev, 0, &mem_res);
  	if (IS_ERR(ab->mem)) {
  		ret = dev_err_probe(&pdev->dev, PTR_ERR(ab->mem), "ioremap error\n");
-@@ -1101,18 +1795,21 @@ static void ath12k_ahb_resource_deinit(struct ath12k_base *ab)
+@@ -1131,18 +1825,21 @@ static void ath12k_ahb_resource_deinit(struct ath12k_base *ab)
  {
  	struct ath12k_ahb *ab_ahb = ath12k_ab_to_ahb(ab);
  
@@ -62559,7 +62378,7 @@ index ea7f3e55615d7791896da8b14f7858d6b623d288..efa1b9b06502cf8507390d9a5f43c4b8
  }
  
  static enum ath12k_device_family
-@@ -1158,6 +1855,7 @@ static int ath12k_ahb_probe(struct platform_device *pdev)
+@@ -1188,6 +1885,7 @@ static int ath12k_ahb_probe(struct platform_device *pdev)
  
  	ab_ahb = ath12k_ab_to_ahb(ab);
  	ab_ahb->ab = ab;
@@ -62567,7 +62386,7 @@ index ea7f3e55615d7791896da8b14f7858d6b623d288..efa1b9b06502cf8507390d9a5f43c4b8
  	ab->pdev = pdev;
  	platform_set_drvdata(pdev, ab);
  
-@@ -1185,10 +1883,17 @@ static int ath12k_ahb_probe(struct platform_device *pdev)
+@@ -1215,10 +1913,17 @@ static int ath12k_ahb_probe(struct platform_device *pdev)
  	/* Set fixed_mem_region to true for platforms that support fixed memory
  	 * reservation from DT. If memory is reserved from DT for FW, ath12k driver
  	 * need not to allocate memory.
@@ -62586,7 +62405,7 @@ index ea7f3e55615d7791896da8b14f7858d6b623d288..efa1b9b06502cf8507390d9a5f43c4b8
  	ret = ath12k_core_pre_init(ab);
  	if (ret)
  		goto err_core_free;
-@@ -1209,18 +1914,50 @@ static int ath12k_ahb_probe(struct platform_device *pdev)
+@@ -1239,18 +1944,50 @@ static int ath12k_ahb_probe(struct platform_device *pdev)
  
  	ath12k_ahb_init_qmi_ce_config(ab);
  
@@ -62647,25 +62466,28 @@ index ea7f3e55615d7791896da8b14f7858d6b623d288..efa1b9b06502cf8507390d9a5f43c4b8
  	}
  
  	/* Invoke arch_init here so that arch-specific init operations
-@@ -1229,7 +1966,7 @@ static int ath12k_ahb_probe(struct platform_device *pdev)
+@@ -1259,7 +1996,7 @@ static int ath12k_ahb_probe(struct platform_device *pdev)
  	ret = ab_ahb->device_family_ops->arch_init(ab);
  	if (ret) {
  		ath12k_err(ab, "AHB arch_init failed %d\n", ret);
--		goto err_rproc_deconfigure;
+-		goto err_free_ext_napi;
 +		goto err_irq_free;
  	}
  
  	ret = ath12k_core_init(ab);
-@@ -1243,10 +1980,21 @@ static int ath12k_ahb_probe(struct platform_device *pdev)
+@@ -1273,13 +2010,23 @@ static int ath12k_ahb_probe(struct platform_device *pdev)
  err_deinit_arch:
  	ab_ahb->device_family_ops->arch_deinit(ab);
  
+-err_free_ext_napi:
 +err_irq_free:
 +	if (ab->hybrid_bus) {
 +		ath12k_pci_free_irq(ab);
 +		goto err_wcn_rproc_put;
 +	}
 +
+ 	ath12k_ahb_free_ext_napi(ab);
+ 
  err_rproc_deconfigure:
  	mutex_lock(&ath12k_rproc_info_lock);
  	ath12k_ahb_deconfigure_rproc(ab);
@@ -62678,7 +62500,16 @@ index ea7f3e55615d7791896da8b14f7858d6b623d288..efa1b9b06502cf8507390d9a5f43c4b8
  
  err_ce_free:
  	ath12k_ce_free_pipes(ab);
-@@ -1289,9 +2037,16 @@ static void ath12k_ahb_free_resources(struct ath12k_base *ab)
+@@ -1319,13 +2066,23 @@ static void ath12k_ahb_free_resources(struct ath12k_base *ab)
+ 	struct platform_device *pdev = ab->pdev;
+ 	struct ath12k_ahb *ab_ahb = ath12k_ab_to_ahb(ab);
+ 
+-	ath12k_ahb_free_ext_napi(ab);
++	if (ab->hybrid_bus)
++		ath12k_pci_free_irq(ab);
++	else
++		ath12k_ahb_free_ext_napi(ab);
++
  	ath12k_hal_srng_deinit(ab);
  	ath12k_ce_free_pipes(ab);
  	ath12k_ahb_resource_deinit(ab);
@@ -62686,7 +62517,6 @@ index ea7f3e55615d7791896da8b14f7858d6b623d288..efa1b9b06502cf8507390d9a5f43c4b8
 -	ath12k_ahb_deconfigure_rproc(ab);
 -	mutex_unlock(&ath12k_rproc_info_lock);
 +	if (ab->hybrid_bus) {
-+		ath12k_pci_free_irq(ab);
 +		ath12k_ahb_wcn_remove_subdev(ab);
 +		ath12k_ahb_wcn_unmap_msi_addr(ab);
 +		rproc_put(ab_ahb->wpss_rproc);
@@ -62698,7 +62528,7 @@ index ea7f3e55615d7791896da8b14f7858d6b623d288..efa1b9b06502cf8507390d9a5f43c4b8
  	ab_ahb->device_family_ops->arch_deinit(ab);
  	ath12k_core_free(ab);
  	platform_set_drvdata(pdev, NULL);
-@@ -1304,7 +2059,11 @@ static void ath12k_ahb_remove(struct platform_device *pdev)
+@@ -1338,7 +2095,11 @@ static void ath12k_ahb_remove(struct platform_device *pdev)
  	if (test_bit(ATH12K_FLAG_QMI_FAIL, &ab->dev_flags)) {
  		ath12k_core_stop_cal_restart(ab);
  
@@ -62858,190 +62688,6 @@ index 978c828639615293c354bb34e72d8c6593ed346c..2e0c0216df3c012f750bde471239f38e
 
 
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: Manivannan Sadhasivam <manivannan.sadhasivam@oss.qualcomm.com>
-Date: Mon, 7 Sep 2026 16:33:49 +0200
-Subject: PCI: qcom: Honor IOMMU provider's #iommu-cells in
- qcom_pcie_config_sid_1_9_0()
-
-qcom_pcie_config_sid_1_9_0() reads the "iommu-map" property as an array
-of fixed four-word {rid-base, phandle, sid, rid-len} entries to program
-the BDF to SID translation table. But that layout only holds for an
-IOMMU with '#iommu-cells = <1>'. The PCIe SMMUs on these SoCs use
-'#iommu-cells = <2>' (SID and mask), so per the pci-iommu binding each
-entry is really five cells long.
-
-This used to work only because the DTs were themselves broken. They
-described iommu-map with four-cell entries that omitted the SID mask,
-which of_map_id() tolerated via its of_check_bad_map() fallback, and the
-four-word parsing coincidentally matched that malformed shape.
-
-Since commit ccb2fd725d41 ("of: Respect #{iommu,msi}-cells in maps") the
-OF core parses such maps correctly, so the device trees were converted
-to proper five-cell entries, e.g. commit c41749e9554d ("arm64: dts:
-qcom: sm8250: Fix the PCIe iommu-map entries"). With five-cell entries
-the fixed four-word stride slips by one cell for each entry after the
-first, so qcom_pcie_config_sid_1_9_0() reads the endpoint mapping's RID
-from the preceding entry's length cell and its SID from the phandle cell.
-As the RID is the hash key, the endpoint's real RID is never programmed
-into the BDF to SID table. Its DMA then hashes to an unprogrammed slot,
-gets tagged with SID 0 and the SMMU faults like below on QCS8300:
-
-  arm-smmu 15200000.iommu: Unhandled context fault: fsr=0x402, iova=0xffa00000, cbfrsynra=0x0, cb=1
-
-To fix this, walk the map with a stride of 3 + '#iommu-cells' of the
-referenced IOMMU and take the SID from the first specifier cell, which is
-all the BDF to SID table needs. Validate the layout instead of trusting
-the array size. Also, preserve the legacy behavior of the old DTs by
-detecting the same pattern that of_check_bad_map() recognizes and
-falling back to a stride of four.
-
-Fixes: 4c9398822106 ("PCI: qcom: Add support for configuring BDF to SID mapping for SM8250")
-Reported-by: Loic Poulain <loic.poulain@oss.qualcomm.com>
-Signed-off-by: Manivannan Sadhasivam <manivannan.sadhasivam@oss.qualcomm.com>
-Tested-by: Loic Poulain <loic.poulain@oss.qualcomm.com>
-Tested-by: Neil Armstrong <neil.armstrong@linaro.org> # on SM8650-HDK
-Link: https://patch.msgid.link/20260907143349.317495-1-mani@kernel.org
----
- drivers/pci/controller/dwc/pcie-qcom.c | 90 ++++++++++++++++++--------
- 1 file changed, 64 insertions(+), 26 deletions(-)
-
-diff --git a/drivers/pci/controller/dwc/pcie-qcom.c b/drivers/pci/controller/dwc/pcie-qcom.c
-index 89a476c3709887e8b3b3ded4141113a090163a72..95db0f866909fc6782beec2ef1a6b2c623561d53 100644
---- a/drivers/pci/controller/dwc/pcie-qcom.c
-+++ b/drivers/pci/controller/dwc/pcie-qcom.c
-@@ -1143,50 +1143,90 @@ static void qcom_pcie_deinit_2_7_0(struct qcom_pcie *pcie)
- 
- static int qcom_pcie_config_sid_1_9_0(struct qcom_pcie *pcie)
- {
--	/* iommu map structure */
--	struct {
--		u32 bdf;
--		u32 phandle;
--		u32 smmu_sid;
--		u32 smmu_sid_len;
--	} *map;
- 	void __iomem *bdf_to_sid_base = pcie->parf + PARF_BDF_TO_SID_TABLE_N;
- 	struct device *dev = pcie->pci->dev;
-+	struct device_node *iommu_np;
- 	u8 qcom_pcie_crc8_table[CRC8_TABLE_SIZE];
--	int i, nr_map, size = 0;
--	u32 smmu_sid_base;
-+	const __be32 *map;
-+	u32 iommu_cells, entry_cells, phandle, smmu_sid_base;
-+	int i, nr_cells, nr_map, size = 0;
- 	u32 val;
- 
--	of_get_property(dev->of_node, "iommu-map", &size);
--	if (!size)
-+	map = of_get_property(dev->of_node, "iommu-map", &size);
-+	if (!map || !size)
- 		return 0;
- 
-+	if (size % sizeof(*map)) {
-+		dev_err(dev, "Malformed iommu-map property\n");
-+		return -EINVAL;
-+	}
-+	nr_cells = size / sizeof(*map);
-+
-+	/*
-+	 * Each iommu-map entry is: rid-base (1 cell), phandle (1 cell),
-+	 * IOMMU specifier (#iommu-cells cells), length (1 cell). Read
-+	 * #iommu-cells from the IOMMU provider referenced by the first
-+	 * entry to compute the per-entry stride.
-+	 */
-+	phandle = be32_to_cpu(map[1]);
-+	iommu_np = of_find_node_by_phandle(phandle);
-+	if (!iommu_np) {
-+		dev_err(dev, "Failed to find IOMMU node in iommu-map\n");
-+		return -ENODEV;
-+	}
-+
-+	if (of_property_read_u32(iommu_np, "#iommu-cells", &iommu_cells))
-+		iommu_cells = 1;
-+	of_node_put(iommu_np);
-+
-+	entry_cells = 3 + iommu_cells;
-+
-+	/*
-+	 * Retain backward compatibility with DTs that describe iommu-map
-+	 * with 4-cell entries against an IOMMU declaring #iommu-cells = 2,
-+	 * matching the fallback in drivers/of/base.c::of_check_bad_map().
-+	 */
-+	if (iommu_cells == 2 && !(nr_cells % 4)) {
-+		bool legacy = true;
-+
-+		for (i = 0; i < nr_cells; i += 4) {
-+			if (be32_to_cpu(map[i + 1]) != phandle ||
-+			    be32_to_cpu(map[i + 3]) != 1) {
-+				legacy = false;
-+				break;
-+			}
-+		}
-+
-+		if (legacy) {
-+			dev_warn_once(dev, "iommu-map has 1-cell entries with #iommu-cells=2, using 1-cell\n");
-+			entry_cells = 4;
-+		}
-+	}
-+
-+	if (nr_cells % entry_cells) {
-+		dev_err(dev, "Malformed iommu-map property\n");
-+		return -EINVAL;
-+	}
-+	nr_map = nr_cells / entry_cells;
-+
- 	/* Enable BDF to SID translation by disabling bypass mode (default) */
- 	val = readl(pcie->parf + PARF_BDF_TO_SID_CFG);
- 	val &= ~BDF_TO_SID_BYPASS;
- 	writel(val, pcie->parf + PARF_BDF_TO_SID_CFG);
- 
--	map = kzalloc(size, GFP_KERNEL);
--	if (!map)
--		return -ENOMEM;
--
--	of_property_read_u32_array(dev->of_node, "iommu-map", (u32 *)map,
--				   size / sizeof(u32));
--
--	nr_map = size / (sizeof(*map));
--
- 	crc8_populate_msb(qcom_pcie_crc8_table, QCOM_PCIE_CRC8_POLYNOMIAL);
- 
- 	/* Registers need to be zero out first */
- 	memset_io(bdf_to_sid_base, 0, CRC8_TABLE_SIZE * sizeof(u32));
- 
- 	/* Extract the SMMU SID base from the first entry of iommu-map */
--	smmu_sid_base = map[0].smmu_sid;
-+	smmu_sid_base = be32_to_cpu(map[2]);
- 
- 	/* Look for an available entry to hold the mapping */
- 	for (i = 0; i < nr_map; i++) {
--		__be16 bdf_be = cpu_to_be16(map[i].bdf);
--		u32 val;
-+		u32 bdf = be32_to_cpu(map[i * entry_cells]);
-+		u32 sid = be32_to_cpu(map[i * entry_cells + 2]);
-+		__be16 bdf_be = cpu_to_be16(bdf);
- 		u8 hash;
- 
- 		hash = crc8(qcom_pcie_crc8_table, (u8 *)&bdf_be, sizeof(bdf_be), 0);
-@@ -1208,12 +1248,10 @@ static int qcom_pcie_config_sid_1_9_0(struct qcom_pcie *pcie)
- 		}
- 
- 		/* BDF [31:16] | SID [15:8] | NEXT [7:0] */
--		val = map[i].bdf << 16 | (map[i].smmu_sid - smmu_sid_base) << 8 | 0;
-+		val = bdf << 16 | (sid - smmu_sid_base) << 8 | 0;
- 		writel(val, bdf_to_sid_base + hash * sizeof(u32));
- 	}
- 
--	kfree(map);
--
- 	return 0;
- }
- 
--- 
-2.56.0
-
-
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Teguh Sobirin <teguh@sobir.in>
 Date: Wed, 9 Sep 2026 06:10:21 +0700
 Subject: Bluetooth: hci_qca: add WCN7750 with host-managed supplies
@@ -63060,10 +62706,10 @@ Signed-off-by: Teguh Sobirin <teguh@sobir.in>
  3 files changed, 47 insertions(+), 2 deletions(-)
 
 diff --git a/drivers/bluetooth/btqca.c b/drivers/bluetooth/btqca.c
-index 22b08ab05b829bef2452cacad9c25eb8a63cda19..2b54c25ecfbcc7bb5195a5a711e8da2038370fa2 100644
+index 60735b70d89ad82fff25f8a1ac0fbd608323023a..068704548b13f645f97ed16012f2d61aeee072fd 100644
 --- a/drivers/bluetooth/btqca.c
 +++ b/drivers/bluetooth/btqca.c
-@@ -826,6 +826,10 @@ int qca_uart_setup(struct hci_dev *hdev, uint8_t baudrate,
+@@ -827,6 +827,10 @@ int qca_uart_setup(struct hci_dev *hdev, uint8_t baudrate,
  			snprintf(config.fwname, sizeof(config.fwname),
  				 "qca/hmtbtfw%02x.tlv", rom_ver);
  			break;
@@ -63074,7 +62720,7 @@ index 22b08ab05b829bef2452cacad9c25eb8a63cda19..2b54c25ecfbcc7bb5195a5a711e8da20
  		default:
  			snprintf(config.fwname, sizeof(config.fwname),
  				 "qca/rampatch_%08x.bin", soc_ver);
-@@ -920,6 +924,10 @@ int qca_uart_setup(struct hci_dev *hdev, uint8_t baudrate,
+@@ -921,6 +925,10 @@ int qca_uart_setup(struct hci_dev *hdev, uint8_t baudrate,
  			qca_get_nvm_name_by_board(config.fwname, sizeof(config.fwname),
  				 "hmtnv", soc_type, ver, rom_ver, boardid);
  			break;
@@ -63085,7 +62731,7 @@ index 22b08ab05b829bef2452cacad9c25eb8a63cda19..2b54c25ecfbcc7bb5195a5a711e8da20
  		default:
  			snprintf(config.fwname, sizeof(config.fwname),
  				 "qca/nvm_%08x.bin", soc_ver);
-@@ -946,6 +954,7 @@ int qca_uart_setup(struct hci_dev *hdev, uint8_t baudrate,
+@@ -948,6 +956,7 @@ int qca_uart_setup(struct hci_dev *hdev, uint8_t baudrate,
  	case QCA_WCN6750:
  	case QCA_WCN6855:
  	case QCA_WCN7850:
@@ -63093,7 +62739,7 @@ index 22b08ab05b829bef2452cacad9c25eb8a63cda19..2b54c25ecfbcc7bb5195a5a711e8da20
  		err = qca_disable_soc_logging(hdev);
  		if (err < 0)
  			return err;
-@@ -983,6 +992,7 @@ int qca_uart_setup(struct hci_dev *hdev, uint8_t baudrate,
+@@ -985,6 +994,7 @@ int qca_uart_setup(struct hci_dev *hdev, uint8_t baudrate,
  	case QCA_WCN6750:
  	case QCA_WCN6855:
  	case QCA_WCN7850:
@@ -63114,10 +62760,10 @@ index 8f3c1b1c77b3de8e7c86578aa3af17aefe99dab3..709b8c8b14fa6137df820f4d59833ebc
  
  #if IS_ENABLED(CONFIG_BT_QCA)
 diff --git a/drivers/bluetooth/hci_qca.c b/drivers/bluetooth/hci_qca.c
-index d713f0f2d411cc6d5668761c490483c48923e83b..51ff5ee1dc1e58f3b94ce9b9e448c9ecf10aaed6 100644
+index f1a84c41aa5b930da9bf922716d661011c949e98..5bd556ee45fb8d982b2cf22e748377462e06b5aa 100644
 --- a/drivers/bluetooth/hci_qca.c
 +++ b/drivers/bluetooth/hci_qca.c
-@@ -1390,6 +1390,7 @@ static int qca_set_baudrate(struct hci_dev *hdev, uint8_t baudrate)
+@@ -1396,6 +1396,7 @@ static int qca_set_baudrate(struct hci_dev *hdev, uint8_t baudrate)
  	case QCA_WCN6750:
  	case QCA_WCN6855:
  	case QCA_WCN7850:
@@ -63125,7 +62771,7 @@ index d713f0f2d411cc6d5668761c490483c48923e83b..51ff5ee1dc1e58f3b94ce9b9e448c9ec
  		usleep_range(1000, 10000);
  		break;
  
-@@ -1477,6 +1478,7 @@ static int qca_check_speeds(struct hci_uart *hu)
+@@ -1483,6 +1484,7 @@ static int qca_check_speeds(struct hci_uart *hu)
  	case QCA_WCN6750:
  	case QCA_WCN6855:
  	case QCA_WCN7850:
@@ -63133,7 +62779,7 @@ index d713f0f2d411cc6d5668761c490483c48923e83b..51ff5ee1dc1e58f3b94ce9b9e448c9ec
  		if (!qca_get_speed(hu, QCA_INIT_SPEED) &&
  		    !qca_get_speed(hu, QCA_OPER_SPEED))
  			return -EINVAL;
-@@ -1520,6 +1522,7 @@ static int qca_set_speed(struct hci_uart *hu, enum qca_speed_type speed_type)
+@@ -1526,6 +1528,7 @@ static int qca_set_speed(struct hci_uart *hu, enum qca_speed_type speed_type)
  		case QCA_WCN6750:
  		case QCA_WCN6855:
  		case QCA_WCN7850:
@@ -63141,7 +62787,7 @@ index d713f0f2d411cc6d5668761c490483c48923e83b..51ff5ee1dc1e58f3b94ce9b9e448c9ec
  			hci_uart_set_flow_control(hu, true);
  			break;
  
-@@ -1558,6 +1561,7 @@ static int qca_set_speed(struct hci_uart *hu, enum qca_speed_type speed_type)
+@@ -1564,6 +1567,7 @@ static int qca_set_speed(struct hci_uart *hu, enum qca_speed_type speed_type)
  		case QCA_WCN6750:
  		case QCA_WCN6855:
  		case QCA_WCN7850:
@@ -63149,7 +62795,7 @@ index d713f0f2d411cc6d5668761c490483c48923e83b..51ff5ee1dc1e58f3b94ce9b9e448c9ec
  			hci_uart_set_flow_control(hu, false);
  			break;
  
-@@ -1877,6 +1881,7 @@ static int qca_power_on(struct hci_dev *hdev)
+@@ -1883,6 +1887,7 @@ static int qca_power_on(struct hci_dev *hdev)
  	case QCA_WCN6750:
  	case QCA_WCN6855:
  	case QCA_WCN7850:
@@ -63157,7 +62803,7 @@ index d713f0f2d411cc6d5668761c490483c48923e83b..51ff5ee1dc1e58f3b94ce9b9e448c9ec
  		ret = qca_regulator_init(hu);
  		break;
  
-@@ -1976,6 +1981,10 @@ static int qca_setup(struct hci_uart *hu)
+@@ -1982,6 +1987,10 @@ static int qca_setup(struct hci_uart *hu)
  		soc_name = "wcn7850";
  		break;
  
@@ -63168,7 +62814,7 @@ index d713f0f2d411cc6d5668761c490483c48923e83b..51ff5ee1dc1e58f3b94ce9b9e448c9ec
  	default:
  		soc_name = "ROME/QCA6390";
  	}
-@@ -1999,6 +2008,7 @@ static int qca_setup(struct hci_uart *hu)
+@@ -2005,6 +2014,7 @@ static int qca_setup(struct hci_uart *hu)
  	case QCA_WCN6750:
  	case QCA_WCN6855:
  	case QCA_WCN7850:
@@ -63176,7 +62822,7 @@ index d713f0f2d411cc6d5668761c490483c48923e83b..51ff5ee1dc1e58f3b94ce9b9e448c9ec
  		if (qcadev && qcadev->bdaddr_property_broken)
  			hci_set_quirk(hdev, HCI_QUIRK_BDADDR_PROPERTY_BROKEN);
  
-@@ -2032,6 +2042,7 @@ static int qca_setup(struct hci_uart *hu)
+@@ -2038,6 +2048,7 @@ static int qca_setup(struct hci_uart *hu)
  	case QCA_WCN6750:
  	case QCA_WCN6855:
  	case QCA_WCN7850:
@@ -63184,7 +62830,7 @@ index d713f0f2d411cc6d5668761c490483c48923e83b..51ff5ee1dc1e58f3b94ce9b9e448c9ec
  		break;
  
  	default:
-@@ -2232,6 +2243,23 @@ static const struct qca_device_data qca_soc_data_wcn7850 __maybe_unused = {
+@@ -2238,6 +2249,23 @@ static const struct qca_device_data qca_soc_data_wcn7850 __maybe_unused = {
  			QCA_CAP_HFP_HW_OFFLOAD,
  };
  
@@ -63208,7 +62854,7 @@ index d713f0f2d411cc6d5668761c490483c48923e83b..51ff5ee1dc1e58f3b94ce9b9e448c9ec
  static void qca_power_off(struct hci_uart *hu)
  {
  	struct qca_serdev *qcadev;
-@@ -2448,6 +2476,7 @@ static int qca_serdev_probe(struct serdev_device *serdev)
+@@ -2454,6 +2482,7 @@ static int qca_serdev_probe(struct serdev_device *serdev)
  	case QCA_WCN6750:
  	case QCA_WCN6855:
  	case QCA_WCN7850:
@@ -63216,7 +62862,7 @@ index d713f0f2d411cc6d5668761c490483c48923e83b..51ff5ee1dc1e58f3b94ce9b9e448c9ec
  		qcadev->bt_power = devm_kzalloc(&serdev->dev,
  						sizeof(struct qca_power),
  						GFP_KERNEL);
-@@ -2467,6 +2496,7 @@ static int qca_serdev_probe(struct serdev_device *serdev)
+@@ -2473,6 +2502,7 @@ static int qca_serdev_probe(struct serdev_device *serdev)
  	case QCA_WCN6750:
  	case QCA_WCN6855:
  	case QCA_WCN7850:
@@ -63224,7 +62870,7 @@ index d713f0f2d411cc6d5668761c490483c48923e83b..51ff5ee1dc1e58f3b94ce9b9e448c9ec
  		if (!device_property_present(&serdev->dev, "enable-gpios")) {
  			/*
  			 * Backward compatibility with old DT sources. If the
-@@ -2509,7 +2539,8 @@ static int qca_serdev_probe(struct serdev_device *serdev)
+@@ -2515,7 +2545,8 @@ static int qca_serdev_probe(struct serdev_device *serdev)
  		if (!qcadev->bt_en &&
  		    (data->soc_type == QCA_WCN6750 ||
  		     data->soc_type == QCA_WCN6855 ||
@@ -63234,7 +62880,7 @@ index d713f0f2d411cc6d5668761c490483c48923e83b..51ff5ee1dc1e58f3b94ce9b9e448c9ec
  			power_ctrl_enabled = false;
  
  		qcadev->sw_ctrl = devm_gpiod_get_optional(&serdev->dev, "swctrl",
-@@ -2517,7 +2548,8 @@ static int qca_serdev_probe(struct serdev_device *serdev)
+@@ -2523,7 +2554,8 @@ static int qca_serdev_probe(struct serdev_device *serdev)
  		if (IS_ERR(qcadev->sw_ctrl) &&
  		    (data->soc_type == QCA_WCN6750 ||
  		     data->soc_type == QCA_WCN6855 ||
@@ -63244,7 +62890,7 @@ index d713f0f2d411cc6d5668761c490483c48923e83b..51ff5ee1dc1e58f3b94ce9b9e448c9ec
  			dev_err(&serdev->dev, "failed to acquire SW_CTRL gpio\n");
  			return PTR_ERR(qcadev->sw_ctrl);
  		}
-@@ -2602,6 +2634,7 @@ static void qca_serdev_remove(struct serdev_device *serdev)
+@@ -2608,6 +2640,7 @@ static void qca_serdev_remove(struct serdev_device *serdev)
  	case QCA_WCN6750:
  	case QCA_WCN6855:
  	case QCA_WCN7850:
@@ -63252,7 +62898,7 @@ index d713f0f2d411cc6d5668761c490483c48923e83b..51ff5ee1dc1e58f3b94ce9b9e448c9ec
  		if (power->vregs_on)
  			qca_power_off(&qcadev->serdev_hu);
  		break;
-@@ -2804,6 +2837,7 @@ static const struct of_device_id qca_bluetooth_of_match[] = {
+@@ -2810,6 +2843,7 @@ static const struct of_device_id qca_bluetooth_of_match[] = {
  	{ .compatible = "qcom,wcn6750-bt", .data = &qca_soc_data_wcn6750},
  	{ .compatible = "qcom,wcn6855-bt", .data = &qca_soc_data_wcn6855},
  	{ .compatible = "qcom,wcn7850-bt", .data = &qca_soc_data_wcn7850},
@@ -63287,7 +62933,7 @@ Signed-off-by: Teguh Sobirin <teguh@sobir.in>
  1 file changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/soundwire/qcom.c b/drivers/soundwire/qcom.c
-index 55678a30cd4a1eeea7439ee403d236f0f74eb109..f90817496b29d24c17092d76945e8b3530a09834 100644
+index c5e48e8a8442986b3e994720074e77e6da44cf40..70e71e052f8772edd88329f8ad182d6e671554c5 100644
 --- a/drivers/soundwire/qcom.c
 +++ b/drivers/soundwire/qcom.c
 @@ -1272,7 +1272,8 @@ static int qcom_swrm_stream_alloc_ports(struct qcom_swrm_ctrl *ctrl,
@@ -67907,10 +67553,10 @@ index aa925cbb07e869aeb5f9013f1d4083250c56ec76..7a7c2997f075b727ac1939337d306438
  
  	dev_info(hba->dev, "All UFS RPMB devices unregistered\n");
 diff --git a/drivers/ufs/core/ufshcd-priv.h b/drivers/ufs/core/ufshcd-priv.h
-index e55c2a02c1f506bafd1d7b9bbe0ab6c93f2982a4..9e7183522abc955cb1eee6d85804c14a54fce7a5 100644
+index 99f654b79035fcf4a518ac2fa52eedb03d0e175a..ec38f1453eea5606d2eff7a03fcfd62612b5636f 100644
 --- a/drivers/ufs/core/ufshcd-priv.h
 +++ b/drivers/ufs/core/ufshcd-priv.h
-@@ -494,9 +494,18 @@ static inline u32 ufshcd_mcq_get_sq_head_slot(struct ufs_hw_queue *q)
+@@ -499,9 +499,18 @@ static inline u32 ufshcd_mcq_get_sq_head_slot(struct ufs_hw_queue *q)
  }
  
  #if IS_ENABLED(CONFIG_RPMB)
@@ -67930,10 +67576,10 @@ index e55c2a02c1f506bafd1d7b9bbe0ab6c93f2982a4..9e7183522abc955cb1eee6d85804c14a
  {
  	return 0;
 diff --git a/drivers/ufs/core/ufshcd.c b/drivers/ufs/core/ufshcd.c
-index 753bb432d8d0cf7e79bd525fb80890cd888a1386..a0f60b4d51777afada37f937f50860c2a3f94dc4 100644
+index 35de9965a0f48b15a1655347095820faf730b468..441961a07a48afc9b4abd42b9769f30a0e297026 100644
 --- a/drivers/ufs/core/ufshcd.c
 +++ b/drivers/ufs/core/ufshcd.c
-@@ -11607,9 +11607,20 @@ static int __init ufshcd_core_init(void)
+@@ -11640,9 +11640,20 @@ static int __init ufshcd_core_init(void)
  
  	ufs_debugfs_init();
  
@@ -67955,7 +67601,7 @@ index 753bb432d8d0cf7e79bd525fb80890cd888a1386..a0f60b4d51777afada37f937f50860c2
  	return ret;
  }
  
-@@ -11617,6 +11628,7 @@ static void __exit ufshcd_core_exit(void)
+@@ -11650,6 +11661,7 @@ static void __exit ufshcd_core_exit(void)
  {
  	ufs_debugfs_exit();
  	scsi_unregister_driver(&ufs_dev_wlun_template);
@@ -68212,7 +67858,7 @@ Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
  2 files changed, 2 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/qcom/glymur.dtsi b/arch/arm64/boot/dts/qcom/glymur.dtsi
-index f04058d2e08911de0bbf898d683473b8d98efb79..ad227d39e5882c8a607b39d290739b515f90db06 100644
+index c947dc737a53b076089438c73a0842889b02fa2a..75ca77644fad6ac28b7dd8fe405b24e86b707690 100644
 --- a/arch/arm64/boot/dts/qcom/glymur.dtsi
 +++ b/arch/arm64/boot/dts/qcom/glymur.dtsi
 @@ -442,6 +442,7 @@ pmu {
@@ -68235,282 +67881,6 @@ index 8a96ea1bdb9c4c409b2af997680d8c13fed0643e..6e643507d7f79754e4be1ac531325340
  
  		cpu_pd0: power-domain-cpu0 {
  			#power-domain-cells = <0>;
--- 
-2.56.0
-
-
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: Yiyu Zhou <yiyu@yiyuzhou.io>
-Date: Thu, 29 Oct 2026 22:43:24 +0200
-Subject: xhci: give back TDs and clean up ep0 after disconnect
-
-Fix a regression in v7.3 introduced by the commits in the Fixes tags.
-Those patches avoid endpoint recovery and rapid state changes after
-the root port link is lost.
-
-This caused a regression in device enumeration.
-
-It turns out that a subset of USB HID devices briefly disconnect during
-enumeration. USB core manages to resuscitate these devices without
-reallocating them, and thus continue using the same udev, xhci vdev and
-default control endpoint (ep0) of the device.
-xhci didn't give back or clean up halted TDs behind disconnected ports
-as it assumed that the disconnect cancels all URBs, and drops and frees
-all endpoints.
-
-This is not the case, so cancel and give back TDs on halted endpoint
-behind disconnected ports, make sure ep0 is cleared and in a proper state
-to continue working even after a link error or disconnect is detected.
-Also prevent new URBs until device is reset.
-
-One issue related to the TDs not being given back was seen on a PFU
-HHKB Professional HYBRID Type-S keyboard (04fe:0021).
-It drops off the bus about 300 ms after its first enumeration, while
-usbhid is still probing its third interface. The probe runs in hub_wq,
-so the disconnect is not handled until the probe returns.
-On a root port the HID descriptor request and its four retries in
-hid_get_class_descriptor() each wait for the full 5 second
-USB_CTRL_GET_TIMEOUT:
-
-  [57685.006036] usb 3-2: new full-speed USB device number 24 using xhci_hcd
-  ...
-  [57685.291304] hid-generic 0003:04FE:0021.0017: input,hidraw1: USB HID v1.11 Keyboard [PFU Limited HHKB-Hybrid] on usb-0000:00:14.0-2/input1
-  [57711.221083] usbhid 3-2:1.2: can't add hid device: -110
-  [57711.221613] usbhid 3-2:1.2: probe with driver usbhid failed with error -110
-  [57711.221842] usb 3-2: USB disconnect, device number 24
-
-[mn: merge EP_DROP_PENDING and link_inactive checks in xhci_urb_enqueue(),
- return TDs and clean up ep0 on disconnect, rewrite commit message]
-
-[Backport: resolve a spelling difference in the replaced comment.]
-
-Fixes: 042aad8d0db6 ("xhci: prevent endpoint recovery after roothub disconnect")
-Fixes: 7e0ef4332ed9 ("xhci: avoid xHC endpoint changes after disconnect or link error.")
-Cc: stable <stable@kernel.org>
-Closes: https://lore.kernel.org/all/20261010071811.20483-1-yiyu@yiyuzhou.io/
-Closes: https://lore.kernel.org/linux-usb/4MjB9K-2SoiA85WbI9iEig@dsine.de/
-Tested-by: Yiyu Zhou <yiyu@yiyuzhou.io>
-Tested-by: Dennis Wissel <dennis@dsine.de>
-Signed-off-by: Yiyu Zhou <yiyu@yiyuzhou.io>
-Co-developed-by: Mathias Nyman <mathias.nyman@linux.intel.com>
-Signed-off-by: Mathias Nyman <mathias.nyman@linux.intel.com>
-Link: https://patch.msgid.link/20261029204324.658845-2-mathias.nyman@linux.intel.com
-Signed-off-by: Greg Kroah-Hartman <gregkh@linuxfoundation.org>
-(cherry picked from commit 6895dbdc19d927a2872bd4f111e1911874d5dce4)
----
- drivers/usb/host/xhci-ring.c | 73 ++++++++++++++++++++++++++++++------
- drivers/usb/host/xhci.c      | 13 ++++---
- 2 files changed, 69 insertions(+), 17 deletions(-)
-
-diff --git a/drivers/usb/host/xhci-ring.c b/drivers/usb/host/xhci-ring.c
-index fffd901b59e7f80a9d00886225e3975750cd3196..8f2dfcac0fb801a7e5b43c76c2520960b07b6635 100644
---- a/drivers/usb/host/xhci-ring.c
-+++ b/drivers/usb/host/xhci-ring.c
-@@ -65,6 +65,7 @@
- static int queue_command(struct xhci_hcd *xhci, struct xhci_command *cmd,
- 			 u32 field1, u32 field2,
- 			 u32 field3, u32 field4, bool command_must_succeed);
-+static void xhci_kill_endpoint_urbs(struct xhci_hcd *xhci, int slot_id, int ep_index);
- 
- /*
-  * Returns zero if the TRB isn't in this segment, otherwise it returns the DMA
-@@ -955,6 +956,24 @@ static void xhci_giveback_invalidated_tds(struct xhci_hcd *xhci, struct xhci_vir
- 	}
- }
- 
-+static void xhci_cancel_ring_tds(struct xhci_hcd *xhci, struct xhci_virt_ep *ep,
-+				 struct xhci_ring *ring, int td_status)
-+{
-+	struct xhci_td *tmp_td;
-+	struct xhci_td *td;
-+
-+	/* Add all TDs on ring to cancelled td list */
-+	list_for_each_entry_safe(td, tmp_td, &ring->td_list, td_list) {
-+		if (list_empty(&td->cancelled_td_list)) {
-+			list_add_tail(&td->cancelled_td_list,
-+				      &ep->cancelled_td_list);
-+			td->cancel_status = TD_DIRTY;
-+			if (!td->status)
-+				td->status = td_status;
-+		}
-+	}
-+}
-+
- static int xhci_reset_halted_ep(struct xhci_hcd *xhci, unsigned int slot_id,
- 				unsigned int ep_index, enum xhci_ep_reset_type reset_type)
- {
-@@ -986,25 +1005,53 @@ static int xhci_handle_halted_endpoint(struct xhci_hcd *xhci,
- {
- 	struct xhci_port *rhub_port = ep->vdev->rhub_port;
- 	unsigned int slot_id = ep->vdev->slot_id;
-+	bool disconnected = false;
-+	struct xhci_ring *ring;
- 	int err;
- 
--	/*
--	 * Avoid resetting endpoint if link is inactive or device disonnected.
--	 * Can cause host hang.
--	 * Device will be reset to recover an inactive link, so don't do anything
--	 */
-+	/* link is inactive or device disconnected */
- 	if (rhub_port->link_inactive || !rhub_port->connected) {
- 		ep->ep_state |= EP_DROP_PENDING;
--		return -ENODEV;
-+		disconnected = true;
-+		if (!td && ep->ep_index != 0) {
-+			xhci_kill_endpoint_urbs(xhci, slot_id, ep->ep_index);
-+			return -ENODEV;
-+		}
- 	}
- 
--	/* add td to cancelled list and let reset ep handler take care of it */
--	if (reset_type == EP_HARD_RESET) {
--		ep->ep_state |= EP_HARD_CLEAR_TOGGLE;
-+	/* Add halted td to cancelled list and let reset ep handler take care of it */
-+	if (reset_type == EP_HARD_RESET || disconnected) {
- 		if (td && list_empty(&td->cancelled_td_list)) {
- 			list_add_tail(&td->cancelled_td_list, &ep->cancelled_td_list);
- 			td->cancel_status = TD_HALTED;
-+			if (disconnected && !td->status)
-+				td->status = -EPROTO;
-+		}
-+	}
-+
-+	/*
-+	 * Avoid resetting non-ep0 endpoints if link is inactive or device
-+	 * disconnected. Can cause host hang.
-+	 * Endpoints other than ep0 won't restart before the device is reset or
-+	 * the endpoint is dropped, so cancel all TDs, and give back non-ep0 TDs
-+	 * now instead of letting them time out. Ep0 can survive a short device
-+	 * disconnect during enumeration so reset ep0 normally and clean it up.
-+	 */
-+	if (disconnected) {
-+		ring = td ? xhci_urb_to_transfer_ring(xhci, td->urb) : ep->ring;
-+		xhci_cancel_ring_tds(xhci, ep, ring, -ESHUTDOWN);
-+		if (ep->ep_index != 0) {
-+			xhci_dbg(xhci, "Not resetting ep %u slot %u after disconnect\n",
-+				 ep->ep_index, slot_id);
-+
-+			xhci_process_cancelled_tds(xhci, ep);
-+			xhci_kill_endpoint_urbs(xhci, slot_id, ep->ep_index);
-+			return -ENODEV;
- 		}
-+		/* hard-reset a halted disconnected ep0 */
-+		xhci_dbg(xhci, "Reset and clean up ep0 slot %u after disconnect\n",
-+			 slot_id);
-+		reset_type = EP_HARD_RESET;
- 	}
- 
- 	if (ep->ep_state & EP_HALTED) {
-@@ -1013,6 +1060,9 @@ static int xhci_handle_halted_endpoint(struct xhci_hcd *xhci,
- 		return 0;
- 	}
- 
-+	if (reset_type == EP_HARD_RESET)
-+		ep->ep_state |= EP_HARD_CLEAR_TOGGLE;
-+
- 	err = xhci_reset_halted_ep(xhci, slot_id, ep->ep_index, reset_type);
- 	if (err)
- 		return err;
-@@ -1063,8 +1113,9 @@ static int xhci_invalidate_cancelled_tds(struct xhci_hcd *xhci, struct xhci_virt
- 			continue;
- 		}
- 
--		/* device disconnected or link error, ep will be dropped */
--		if (ep->ep_state & EP_DROP_PENDING) {
-+		/* device disconnected or link error, non-ep0 endpoints will be dropped */
-+		if (ep->ep_state & EP_DROP_PENDING && ep->ep_index != 0) {
-+			td_to_noop(xhci, ep, td, false);
- 			td->cancel_status = TD_CLEARED;
- 			continue;
- 		}
-diff --git a/drivers/usb/host/xhci.c b/drivers/usb/host/xhci.c
-index 28bfe5fd0b6f49c8901cde26c874bd0662aa8d62..81dd7919c0c1a9bd9065046d52842f7e90bf12ed 100644
---- a/drivers/usb/host/xhci.c
-+++ b/drivers/usb/host/xhci.c
-@@ -1665,12 +1665,6 @@ static int xhci_urb_enqueue(struct usb_hcd *hcd, struct urb *urb, gfp_t mem_flag
- 		goto free_priv;
- 	}
- 
--	if (xhci->devs[slot_id]->rhub_port->link_inactive) {
--		xhci_dbg(xhci, "Can't queue urb, port error, link inactive\n");
--		ret = -ENODEV;
--		goto free_priv;
--	}
--
- 	if (xhci->xhc_state & XHCI_STATE_DYING) {
- 		xhci_dbg(xhci, "Ep 0x%x: URB %p submitted for non-responsive xHCI host.\n",
- 			 urb->ep->desc.bEndpointAddress, urb);
-@@ -1680,6 +1674,13 @@ static int xhci_urb_enqueue(struct usb_hcd *hcd, struct urb *urb, gfp_t mem_flag
- 
- 	ep_state = &xhci->devs[slot_id]->eps[ep_index].ep_state;
- 
-+	if (xhci->devs[slot_id]->rhub_port->link_inactive ||
-+	    *ep_state & EP_DROP_PENDING) {
-+		xhci_dbg(xhci, "Can't queue urb, port disconnect or link inactive\n");
-+		ret = -ENODEV;
-+		goto free_priv;
-+	}
-+
- 	if (*ep_state & (EP_GETTING_STREAMS | EP_GETTING_NO_STREAMS)) {
- 		xhci_warn(xhci, "WARN: Can't enqueue URB, ep in streams transition state %x\n",
- 			  *ep_state);
--- 
-2.56.0
-
-
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: Mathias Nyman <mathias.nyman@linux.intel.com>
-Date: Thu, 5 Nov 2026 19:51:02 +0200
-Subject: xhci: keep port link_inactive and connected flags in sync when polled
-
-Update port 'link_inactive' and 'connected' flags even if xHC isn't
-generating port change events.
-
-xHC only generates port change events on port changes after old port
-change bits are cleared. Hub driver is often kept up to date
-by polling the port status.
-
-Sashiko reported a possible case where all port changes after a port
-reset take place before hub driver clears the reset change bit.
-This way the port can end up connected and fully running with link
-in u0 without a port event clearing the 'link_inactive' or setting
-the 'connected' flags.
-
-A protocol STALL in this state would set EP_DROP_PENDING, and
-prevent all future URBs for the endpoint.
-
-Fix this by also updating the flags during get_port_status(), when
-hub driver is polling the port state.
-
-Fixes: 6895dbdc19d9 ("xhci: give back TDs and clean up ep0 after disconnect")
-Link: https://lore.kernel.org/linux-usb/sashiko-outbox-190046@kernel.org/
-Cc: stable <stable@kernel.org>
-Signed-off-by: Mathias Nyman <mathias.nyman@linux.intel.com>
-Link: https://patch.msgid.link/20261105175106.241182-2-mathias.nyman@linux.intel.com
-Signed-off-by: Greg Kroah-Hartman <gregkh@linuxfoundation.org>
-(cherry picked from commit bb261776d1a29768b8fd84eb4f42d99dafa29c93)
----
- drivers/usb/host/xhci-hub.c | 6 ++++++
- 1 file changed, 6 insertions(+)
-
-diff --git a/drivers/usb/host/xhci-hub.c b/drivers/usb/host/xhci-hub.c
-index 470bafe1802be5bd2d0321703732d53d536a8cc2..55430b673f1e94ba0b30108c57bd6d21ccf5798f 100644
---- a/drivers/usb/host/xhci-hub.c
-+++ b/drivers/usb/host/xhci-hub.c
-@@ -1166,6 +1166,12 @@ static u32 xhci_get_port_status(struct usb_hcd *hcd, struct xhci_bus_state *bus_
- 	if (portsc & PORT_RESET)
- 		status |= USB_PORT_STAT_RESET;
- 
-+	/* track connect and link error status when hub is polling */
-+	if (!(portsc & PORT_RESET)) {
-+		port->link_inactive = (portsc & PORT_PLS_MASK) == XDEV_INACTIVE;
-+		port->connected = !!(portsc & PORT_CONNECT);
-+	}
-+
- 	/* USB2 and USB3 specific bits, including Port Link State */
- 	if (hcd->speed >= HCD_USB3)
- 		xhci_get_usb3_port_status(port, &status, portsc);
 -- 
 2.56.0
 
@@ -69311,10 +68681,10 @@ Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
  1 file changed, 3 insertions(+), 3 deletions(-)
 
 diff --git a/drivers/firmware/qcom/qcom_scm.c b/drivers/firmware/qcom/qcom_scm.c
-index b378d04722da90d8637db78ac20e9efc51ed8b08..cbc67ae7e7b0959db8c5bd0684c0dbe11ee8a0b9 100644
+index 36b2310ac22107dbe09a39e8d6e5b8447c3814f4..f77629128789c15f07903675651a81e8afa81691 100644
 --- a/drivers/firmware/qcom/qcom_scm.c
 +++ b/drivers/firmware/qcom/qcom_scm.c
-@@ -1356,7 +1356,7 @@ int qcom_scm_assign_mem(phys_addr_t mem_addr, size_t mem_sz,
+@@ -1366,7 +1366,7 @@ int qcom_scm_assign_mem(phys_addr_t mem_addr, size_t mem_sz,
  	size_t dest_sz;
  	size_t src_sz;
  	size_t ptr_sz;
@@ -69323,7 +68693,7 @@ index b378d04722da90d8637db78ac20e9efc51ed8b08..cbc67ae7e7b0959db8c5bd0684c0dbe1
  	__le32 *src;
  	int ret, i, b;
  	u64 srcvm_bits = *srcvm;
-@@ -1378,7 +1378,7 @@ int qcom_scm_assign_mem(phys_addr_t mem_addr, size_t mem_sz,
+@@ -1388,7 +1388,7 @@ int qcom_scm_assign_mem(phys_addr_t mem_addr, size_t mem_sz,
  	src = ptr;
  	i = 0;
  	for (b = 0; b < BITS_PER_TYPE(u64); b++) {
@@ -69332,7 +68702,7 @@ index b378d04722da90d8637db78ac20e9efc51ed8b08..cbc67ae7e7b0959db8c5bd0684c0dbe1
  			src[i++] = cpu_to_le32(b);
  	}
  
-@@ -1397,7 +1397,7 @@ int qcom_scm_assign_mem(phys_addr_t mem_addr, size_t mem_sz,
+@@ -1407,7 +1407,7 @@ int qcom_scm_assign_mem(phys_addr_t mem_addr, size_t mem_sz,
  		destvm->perm = cpu_to_le32(newvm->perm);
  		destvm->ctx = 0;
  		destvm->ctx_size = 0;
@@ -69362,7 +68732,7 @@ Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
  3 files changed, 123 insertions(+)
 
 diff --git a/drivers/firmware/qcom/qcom_scm.c b/drivers/firmware/qcom/qcom_scm.c
-index cbc67ae7e7b0959db8c5bd0684c0dbe11ee8a0b9..c709a1f5f81eaed692c8229a2a889a0897cf1df4 100644
+index f77629128789c15f07903675651a81e8afa81691..d93f5484fabfd9d14f2171f0fc9cd96810a86736 100644
 --- a/drivers/firmware/qcom/qcom_scm.c
 +++ b/drivers/firmware/qcom/qcom_scm.c
 @@ -31,6 +31,7 @@
@@ -69373,7 +68743,7 @@ index cbc67ae7e7b0959db8c5bd0684c0dbe11ee8a0b9..c709a1f5f81eaed692c8229a2a889a08
  
  #include <dt-bindings/interrupt-controller/arm-gic.h>
  
-@@ -2569,6 +2570,121 @@ static void qcom_scm_qtee_init(struct qcom_scm *scm)
+@@ -2579,6 +2580,121 @@ static void qcom_scm_qtee_init(struct qcom_scm *scm)
  	devm_add_action_or_reset(scm->dev, qcom_scm_qtee_free, qtee_dev);
  }
  
@@ -72800,7 +72170,7 @@ Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
  16 files changed, 212 insertions(+), 136 deletions(-)
 
 diff --git a/drivers/gpu/drm/msm/adreno/a6xx_gmu.c b/drivers/gpu/drm/msm/adreno/a6xx_gmu.c
-index 6d49c51df1a2793ed4615e36bc2af8b5482cda80..97a58cd50ff71a6aae8b085a68cd738b62b1845a 100644
+index 161b360bf3ebba8d6c3744693110474a47469cf0..bcc0804340f1480f1cb0aa9eb58e3f85e02bd1d9 100644
 --- a/drivers/gpu/drm/msm/adreno/a6xx_gmu.c
 +++ b/drivers/gpu/drm/msm/adreno/a6xx_gmu.c
 @@ -5,7 +5,7 @@
@@ -72812,7 +72182,7 @@ index 6d49c51df1a2793ed4615e36bc2af8b5482cda80..97a58cd50ff71a6aae8b085a68cd738b
  #include <linux/platform_device.h>
  #include <linux/pm_domain.h>
  #include <linux/pm_opp.h>
-@@ -2113,20 +2113,17 @@ void a6xx_gmu_sysprof_setup(struct msm_gpu *gpu, bool force_on)
+@@ -2121,20 +2121,17 @@ void a6xx_gmu_sysprof_setup(struct msm_gpu *gpu, bool force_on)
  	pm_runtime_put(&gpu->pdev->dev);
  }
  
@@ -72839,7 +72209,7 @@ index 6d49c51df1a2793ed4615e36bc2af8b5482cda80..97a58cd50ff71a6aae8b085a68cd738b
  
  	pm_runtime_force_suspend(gmu->dev);
  
-@@ -2155,9 +2152,6 @@ void a6xx_gmu_remove(struct a6xx_gpu *a6xx_gpu)
+@@ -2163,9 +2160,6 @@ void a6xx_gmu_remove(struct a6xx_gpu *a6xx_gpu)
  		free_irq(gmu->gmu_irq, gmu);
  		free_irq(gmu->hfi_irq, gmu);
  	}
@@ -72849,7 +72219,7 @@ index 6d49c51df1a2793ed4615e36bc2af8b5482cda80..97a58cd50ff71a6aae8b085a68cd738b
  }
  
  static int cxpd_notifier_cb(struct notifier_block *nb,
-@@ -2193,9 +2187,9 @@ static void __iomem *a6xx_gmu_get_mmio(struct platform_device *pdev, resource_si
+@@ -2201,9 +2195,9 @@ static void __iomem *a6xx_gmu_get_mmio(struct platform_device *pdev, resource_si
  	return ret;
  }
  
@@ -72861,7 +72231,7 @@ index 6d49c51df1a2793ed4615e36bc2af8b5482cda80..97a58cd50ff71a6aae8b085a68cd738b
  	struct adreno_gpu *adreno_gpu = &a6xx_gpu->base;
  	struct msm_gpu *gpu = &adreno_gpu->base;
  	struct a6xx_gmu *gmu = &a6xx_gpu->gmu;
-@@ -2203,14 +2197,7 @@ int a6xx_gmu_wrapper_init(struct a6xx_gpu *a6xx_gpu, struct device_node *node)
+@@ -2211,14 +2205,7 @@ int a6xx_gmu_wrapper_init(struct a6xx_gpu *a6xx_gpu, struct device_node *node)
  	struct resource *res;
  	int ret;
  
@@ -72877,7 +72247,7 @@ index 6d49c51df1a2793ed4615e36bc2af8b5482cda80..97a58cd50ff71a6aae8b085a68cd738b
  
  	pm_runtime_enable(gmu->dev);
  
-@@ -2220,7 +2207,7 @@ int a6xx_gmu_wrapper_init(struct a6xx_gpu *a6xx_gpu, struct device_node *node)
+@@ -2228,7 +2215,7 @@ int a6xx_gmu_wrapper_init(struct a6xx_gpu *a6xx_gpu, struct device_node *node)
  	/* RGMU requires clocks */
  	ret = devm_clk_bulk_get_all(gmu->dev, &gmu->clocks);
  	if (ret < 0)
@@ -72886,7 +72256,7 @@ index 6d49c51df1a2793ed4615e36bc2af8b5482cda80..97a58cd50ff71a6aae8b085a68cd738b
  
  	gmu->nr_clocks = ret;
  
-@@ -2246,7 +2233,8 @@ int a6xx_gmu_wrapper_init(struct a6xx_gpu *a6xx_gpu, struct device_node *node)
+@@ -2254,7 +2241,8 @@ int a6xx_gmu_wrapper_init(struct a6xx_gpu *a6xx_gpu, struct device_node *node)
  		goto err_mmio;
  	}
  
@@ -72896,7 +72266,7 @@ index 6d49c51df1a2793ed4615e36bc2af8b5482cda80..97a58cd50ff71a6aae8b085a68cd738b
  		ret = -ENODEV;
  		goto detach_cxpd;
  	}
-@@ -2272,16 +2260,12 @@ int a6xx_gmu_wrapper_init(struct a6xx_gpu *a6xx_gpu, struct device_node *node)
+@@ -2280,16 +2268,12 @@ int a6xx_gmu_wrapper_init(struct a6xx_gpu *a6xx_gpu, struct device_node *node)
  err_mmio:
  	iounmap(gmu->mmio);
  
@@ -72915,7 +72285,7 @@ index 6d49c51df1a2793ed4615e36bc2af8b5482cda80..97a58cd50ff71a6aae8b085a68cd738b
  	struct adreno_gpu *adreno_gpu = &a6xx_gpu->base;
  	struct msm_gpu *gpu = &adreno_gpu->base;
  	struct a6xx_gmu *gmu = &a6xx_gpu->gmu;
-@@ -2290,14 +2274,7 @@ int a6xx_gmu_init(struct a6xx_gpu *a6xx_gpu, struct device_node *node)
+@@ -2298,14 +2282,7 @@ int a6xx_gmu_init(struct a6xx_gpu *a6xx_gpu, struct device_node *node)
  	struct resource *res;
  	int ret;
  
@@ -72931,7 +72301,7 @@ index 6d49c51df1a2793ed4615e36bc2af8b5482cda80..97a58cd50ff71a6aae8b085a68cd738b
  
  	/* Set GMU idle level */
  	gmu->idle_level = (adreno_gpu->info->quirks & ADRENO_QUIRK_IFPC) ?
-@@ -2308,11 +2285,11 @@ int a6xx_gmu_init(struct a6xx_gpu *a6xx_gpu, struct device_node *node)
+@@ -2316,11 +2293,11 @@ int a6xx_gmu_init(struct a6xx_gpu *a6xx_gpu, struct device_node *node)
  	/* Get the list of clocks */
  	ret = a6xx_gmu_clocks_probe(gmu);
  	if (ret)
@@ -72945,7 +72315,7 @@ index 6d49c51df1a2793ed4615e36bc2af8b5482cda80..97a58cd50ff71a6aae8b085a68cd738b
  
  
  	/* A660 now requires handling "prealloc requests" in GMU firmware
-@@ -2432,7 +2409,8 @@ int a6xx_gmu_init(struct a6xx_gpu *a6xx_gpu, struct device_node *node)
+@@ -2440,7 +2417,8 @@ int a6xx_gmu_init(struct a6xx_gpu *a6xx_gpu, struct device_node *node)
  		goto err_mmio;
  	}
  
@@ -72955,7 +72325,7 @@ index 6d49c51df1a2793ed4615e36bc2af8b5482cda80..97a58cd50ff71a6aae8b085a68cd738b
  	if (!link) {
  		ret = -ENODEV;
  		goto detach_cxpd;
-@@ -2491,9 +2469,71 @@ int a6xx_gmu_init(struct a6xx_gpu *a6xx_gpu, struct device_node *node)
+@@ -2499,9 +2477,71 @@ int a6xx_gmu_init(struct a6xx_gpu *a6xx_gpu, struct device_node *node)
  
  err_memory:
  	a6xx_gmu_memory_free(gmu);
@@ -73031,10 +72401,10 @@ index 6d49c51df1a2793ed4615e36bc2af8b5482cda80..97a58cd50ff71a6aae8b085a68cd738b
 +	platform_driver_unregister(&adreno_gmu_driver);
 +}
 diff --git a/drivers/gpu/drm/msm/adreno/a6xx_gpu.c b/drivers/gpu/drm/msm/adreno/a6xx_gpu.c
-index 081e79ea465285e81cc2b33bfc2bec10e50fb392..47edcd002052a99cd414e1fd3326915b454dadc9 100644
+index 1f04503f718cea2eff6c2fe700631ac4c0003f8f..f6cdffaf84d7002a7506ee36d5088b2668ff6a28 100644
 --- a/drivers/gpu/drm/msm/adreno/a6xx_gpu.c
 +++ b/drivers/gpu/drm/msm/adreno/a6xx_gpu.c
-@@ -2323,8 +2323,6 @@ static void a6xx_destroy(struct msm_gpu *gpu)
+@@ -2327,8 +2327,6 @@ static void a6xx_destroy(struct msm_gpu *gpu)
  
  	a6xx_llc_slices_destroy(a6xx_gpu);
  
@@ -73043,7 +72413,7 @@ index 081e79ea465285e81cc2b33bfc2bec10e50fb392..47edcd002052a99cd414e1fd3326915b
  	adreno_gpu_cleanup(adreno_gpu);
  
  	kfree(a6xx_gpu);
-@@ -2701,7 +2699,6 @@ static struct msm_gpu *a6xx_gpu_init(struct drm_device *dev)
+@@ -2705,7 +2703,6 @@ static struct msm_gpu *a6xx_gpu_init(struct drm_device *dev)
  		gpu->num_perfcntr_groups = a8xx_num_perfcntr_groups;
  	}
  
@@ -73051,7 +72421,7 @@ index 081e79ea465285e81cc2b33bfc2bec10e50fb392..47edcd002052a99cd414e1fd3326915b
  	spin_lock_init(&a6xx_gpu->aperture_lock);
  
  	adreno_gpu->registers = NULL;
-@@ -2709,10 +2706,12 @@ static struct msm_gpu *a6xx_gpu_init(struct drm_device *dev)
+@@ -2713,10 +2710,12 @@ static struct msm_gpu *a6xx_gpu_init(struct drm_device *dev)
  	/* Check if there is a GMU phandle and set it up */
  	struct device_node *node __free(device_node) =
  		of_parse_phandle(pdev->dev.of_node, "qcom,gmu", 0);
@@ -73068,7 +72438,7 @@ index 081e79ea465285e81cc2b33bfc2bec10e50fb392..47edcd002052a99cd414e1fd3326915b
  
  	adreno_gpu->base.hw_apriv =
  		!!(info->quirks & ADRENO_QUIRK_HAS_HW_APRIV);
-@@ -2765,15 +2764,6 @@ static struct msm_gpu *a6xx_gpu_init(struct drm_device *dev)
+@@ -2769,15 +2768,6 @@ static struct msm_gpu *a6xx_gpu_init(struct drm_device *dev)
  	if (adreno_is_a618(adreno_gpu) || adreno_is_7c3(adreno_gpu))
  		priv->gpu_clamp_to_idle = true;
  
@@ -73190,10 +72560,10 @@ index 05c77fe27e62082c6aaf56af4fe0dff152032281..7a9e06428f3014bf8ff838aa7e30ab98
  	platform_driver_unregister(&adreno_driver);
  }
 diff --git a/drivers/gpu/drm/msm/adreno/adreno_gpu.h b/drivers/gpu/drm/msm/adreno/adreno_gpu.h
-index 114a40f79ef3ad647bff2c7ab3bb4db4504a474e..0992ad3432db4cf578f07feb663f6c28a432365a 100644
+index e0d0043cd8ba07199b786018d16ba630136cd3f7..e7ef8a7e3782b6ebd13751eb56a1e333eef3f4e0 100644
 --- a/drivers/gpu/drm/msm/adreno/adreno_gpu.h
 +++ b/drivers/gpu/drm/msm/adreno/adreno_gpu.h
-@@ -647,6 +647,8 @@ int adreno_gpu_state_get(struct msm_gpu *gpu, struct msm_gpu_state *state);
+@@ -654,6 +654,8 @@ int adreno_gpu_state_get(struct msm_gpu *gpu, struct msm_gpu_state *state);
  int adreno_gpu_state_put(struct msm_gpu_state *state);
  void adreno_show_object(struct drm_printer *p, void **ptr, int len,
  		bool *encoded);
@@ -73317,7 +72687,7 @@ index 4740060846335b42b31b15f0869092c4f8444b09..2ca7693773b269d54494dff6b190959c
  	if (priv->kms->hdmi) {
  		msm_hdmi_destroy(priv->kms->hdmi);
 diff --git a/drivers/gpu/drm/msm/msm_drv.c b/drivers/gpu/drm/msm/msm_drv.c
-index f3d2eaa04f142dae7767a169e35f41cb398bcddd..fb18042eeefea2be22d7bd8d25a507a94dbac230 100644
+index 0227f46a4963add05de94cb29c00a3a3749f54b0..3a23ee09a3f2762c21f02f01af3f1fadeb22fcb5 100644
 --- a/drivers/gpu/drm/msm/msm_drv.c
 +++ b/drivers/gpu/drm/msm/msm_drv.c
 @@ -5,6 +5,7 @@
@@ -73395,7 +72765,7 @@ index f3d2eaa04f142dae7767a169e35f41cb398bcddd..fb18042eeefea2be22d7bd8d25a507a9
  	ret = msm_gem_shrinker_init(ddev);
  	if (ret)
  		goto err_msm_uninit;
-@@ -1020,19 +1045,20 @@ static const struct of_device_id msm_gpu_match[] = {
+@@ -1021,19 +1046,20 @@ static const struct of_device_id msm_gpu_match[] = {
  	{ },
  };
  
@@ -73423,7 +72793,7 @@ index f3d2eaa04f142dae7767a169e35f41cb398bcddd..fb18042eeefea2be22d7bd8d25a507a9
  
  	return 0;
  }
-@@ -1040,7 +1066,7 @@ static int add_gpu_components(struct device *dev,
+@@ -1041,7 +1067,7 @@ static int add_gpu_components(struct device *dev,
  static int msm_drm_bind(struct device *dev)
  {
  	return msm_drm_init(dev,
@@ -73432,7 +72802,7 @@ index f3d2eaa04f142dae7767a169e35f41cb398bcddd..fb18042eeefea2be22d7bd8d25a507a9
  				    &msm_kms_driver :
  				    &msm_driver,
  			    NULL);
-@@ -1064,13 +1090,14 @@ int msm_drv_probe(struct device *master_dev,
+@@ -1065,13 +1091,14 @@ int msm_drv_probe(struct device *master_dev,
  	struct component_match *match = NULL;
  	int ret;
  
@@ -73449,7 +72819,7 @@ index f3d2eaa04f142dae7767a169e35f41cb398bcddd..fb18042eeefea2be22d7bd8d25a507a9
  
  	/* Add mdp components if we have KMS. */
  	if (kms_init) {
-@@ -1079,8 +1106,8 @@ int msm_drv_probe(struct device *master_dev,
+@@ -1080,8 +1107,8 @@ int msm_drv_probe(struct device *master_dev,
  			return ret;
  	}
  
@@ -73460,7 +72830,7 @@ index f3d2eaa04f142dae7767a169e35f41cb398bcddd..fb18042eeefea2be22d7bd8d25a507a9
  		if (ret)
  			return ret;
  	}
-@@ -1099,17 +1126,32 @@ int msm_drv_probe(struct device *master_dev,
+@@ -1100,17 +1127,32 @@ int msm_drv_probe(struct device *master_dev,
  	return 0;
  }
  
@@ -73497,7 +72867,7 @@ index f3d2eaa04f142dae7767a169e35f41cb398bcddd..fb18042eeefea2be22d7bd8d25a507a9
  
  	/* on all devices that I am aware of, iommu's which can map
  	 * any address the cpu can see are used:
-@@ -1118,13 +1160,16 @@ int msm_gpu_probe(struct platform_device *pdev,
+@@ -1119,13 +1161,16 @@ int msm_gpu_probe(struct platform_device *pdev,
  	if (ret)
  		return ret;
  
@@ -73689,10 +73059,10 @@ Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
  2 files changed, 6 insertions(+), 2 deletions(-)
 
 diff --git a/drivers/interconnect/qcom/bcm-voter.c b/drivers/interconnect/qcom/bcm-voter.c
-index a2d437a05a11fa7325f944865c81a3ac7dbb203e..934417cb2df308ce5c961d7946dfe84928973348 100644
+index b05350af03207f74af8501bb4a5f243ad5933dd5..3515d99667d95415acea8e5a294359c71fd829a0 100644
 --- a/drivers/interconnect/qcom/bcm-voter.c
 +++ b/drivers/interconnect/qcom/bcm-voter.c
-@@ -117,8 +117,10 @@ static void bcm_aggregate(struct qcom_icc_bcm *bcm)
+@@ -106,8 +106,10 @@ static void bcm_aggregate(struct qcom_icc_bcm *bcm)
  
  	if (bcm->keepalive && bcm->vote_x[QCOM_ICC_BUCKET_AMC] == 0 &&
  	    bcm->vote_y[QCOM_ICC_BUCKET_AMC] == 0) {
@@ -73793,7 +73163,7 @@ Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
  1 file changed, 3 insertions(+)
 
 diff --git a/drivers/ufs/host/ufs-qcom.c b/drivers/ufs/host/ufs-qcom.c
-index 9bda76403c55e6c0c195a491eb4a37ed030b6028..363ee386b77cf4d425ffb945ec2151e2e45b624c 100644
+index 8a692cd7f041377eac1d011e47378dd01980a00e..4612e69bf0364c1092de92774e963f4bf60cada4 100644
 --- a/drivers/ufs/host/ufs-qcom.c
 +++ b/drivers/ufs/host/ufs-qcom.c
 @@ -356,6 +356,9 @@ static int ufs_qcom_enable_lane_clks(struct ufs_qcom_host *host)
@@ -73966,7 +73336,7 @@ Signed-off-by: Antheas Kapenekakis <lkml@antheas.dev>
  1 file changed, 20 insertions(+)
 
 diff --git a/drivers/pci/quirks.c b/drivers/pci/quirks.c
-index 98889e0bb8111534f2569ccd790da77a0cf1b20d..cc24c9f805f6c15e4eb17cdd0857a38c04ff4f04 100644
+index 780d2a438c8fbb832d7c737d0a04df8139601b82..065c9d534569176d0768b17967dc6f2c4b4f9a33 100644
 --- a/drivers/pci/quirks.c
 +++ b/drivers/pci/quirks.c
 @@ -6604,3 +6604,23 @@ static void pci_mask_replay_timer_timeout(struct pci_dev *pdev)
@@ -73998,58 +73368,6 @@ index 98889e0bb8111534f2569ccd790da77a0cf1b20d..cc24c9f805f6c15e4eb17cdd0857a38c
 
 
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: Hugo Sales <hugo@hsal.es>
-Date: Sat, 31 Oct 2026 15:39:48 +0000
-Subject: drm/amdgpu: Clamp the ATIF backlight curve to its 99 points
-
-[ Upstream commit 7ba7655701c5cad5bfa043d464d1e24873e24aab ]
-
-amdgpu_atif_query_backlight_caps() stores the firmware's number_of_points
-as data_points but copies only the 99 points that luminance_data[] holds.
-number_of_points is a u8, so a firmware table that claims more makes the
-custom curve code in amdgpu_dm index past the array, and
-dm_query_extended_brightness_caps() copy past the end of the
-data_points[] buffer it fills
-
-Clamp the count to ATIF_QBTC_MAX_DATA_POINTS and warn, since a table
-that claims more is a firmware bug
-
-Fixes: f729e63743f0 ("drm/amd: Pass luminance data to amdgpu_dm_backlight_caps")
-Signed-off-by: Hugo Sales <hugo@hsal.es>
-Link: https://patch.msgid.link/20261031153948.127016-1-hugo@hsal.es
-Reviewed-by: Mario Limonciello <mario.limonciello@amd.com>
-Signed-off-by: Mario Limonciello <mario.limonciello@amd.com>
-Signed-off-by: Alex Deucher <alexander.deucher@amd.com>
-(cherry picked from commit af8a1c2b7d3de4960e10f94e8ba2fc0ccd168072)
-Cc: stable@vger.kernel.org
-Signed-off-by: Sasha Levin <sashal@kernel.org>
-(cherry picked from commit e36430fda69a3b6087bf57ab52f549deca531f3a)
----
- drivers/gpu/drm/amd/amdgpu/amdgpu_acpi.c | 6 +++++-
- 1 file changed, 5 insertions(+), 1 deletion(-)
-
-diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_acpi.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_acpi.c
-index 8b8acf98fdfe20ae05ad000ced667cc497d1bdb9..53475f8a3ff1668fd8b1bc7a6bc7ea2d01252971 100644
---- a/drivers/gpu/drm/amd/amdgpu/amdgpu_acpi.c
-+++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_acpi.c
-@@ -405,7 +405,11 @@ int amdgpu_atif_query_backlight_caps(struct amdgpu_atif *atif)
- 			characteristics.max_input_signal;
- 	atif->backlight_caps.ac_level = characteristics.ac_level;
- 	atif->backlight_caps.dc_level = characteristics.dc_level;
--	atif->backlight_caps.data_points = characteristics.number_of_points;
-+	if (characteristics.number_of_points > ATIF_QBTC_MAX_DATA_POINTS)
-+		pr_warn(FW_BUG "ATIF: backlight curve has %u points, using the first %u\n",
-+			characteristics.number_of_points, ATIF_QBTC_MAX_DATA_POINTS);
-+	atif->backlight_caps.data_points = min_t(u8, characteristics.number_of_points,
-+						 ATIF_QBTC_MAX_DATA_POINTS);
- 	memcpy(atif->backlight_caps.luminance_data,
- 	       characteristics.data_points,
- 	       sizeof(atif->backlight_caps.luminance_data));
--- 
-2.56.0
-
-
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Ray Wu <ray.wu@amd.com>
 Date: Tue, 10 Nov 2026 16:14:54 +0800
 Subject: drm/amd/display: Use panel luminance range for AUX backlight in power
@@ -74075,7 +73393,7 @@ Signed-off-by: Alex Deucher <alexander.deucher@amd.com>
  3 files changed, 93 insertions(+), 3 deletions(-)
 
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
-index c8cb41af89d73e3915216ce34172cc18b36b3d4e..be6dd9c08f61ad3fa0c415c850783c46e227ff86 100644
+index 74c1cd96624b359b7805efebc2226e8d3f89e9ce..c4bb52806c2883cf1b3bfd86caf6540a36e718e2 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
 @@ -394,6 +394,22 @@ static void mmhub_read_system_context(struct amdgpu_device *adev, struct dc_phy_
@@ -74340,7 +73658,7 @@ index b27657d33056331e805731ae964319042b097c28..584cd6f1398548de765e76d8630fc5a1
   - GPD Win 4 (7840U)
   - GPD Micro PC 2
 diff --git a/drivers/hwmon/gpd-fan.c b/drivers/hwmon/gpd-fan.c
-index b78a3aaa70ccf98a4641d93d45ce685476ec78df..3ebce80d0ad6e815114288299edaf0ad85fecbda 100644
+index 7e8b4b07085c62ed7ed9f50084ff66bab1181473..a8295ef19bd7e1a7e69d6fee43b77d63d2a9dba1 100644
 --- a/drivers/hwmon/gpd-fan.c
 +++ b/drivers/hwmon/gpd-fan.c
 @@ -200,6 +200,14 @@ static const struct dmi_system_id dmi_table[] = {
@@ -74435,6 +73753,66 @@ index 1c06cfb093995f7e404edafc783592a8715abdef..0cb9bef30e0508a07756c781860c335b
  	{
  		.ident = "ONEXPLAYER F1 OLED",
  		.matches = {
+-- 
+2.56.0
+
+
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Antheas Kapenekakis <lkml@antheas.dev>
+Date: Thu, 17 Dec 2026 14:34:36 +0100
+Subject: bump modules
+
+---
+ drivers/custom/evdi         | 2 +-
+ drivers/custom/fanatecff    | 2 +-
+ drivers/custom/hid-tmff2    | 2 +-
+ drivers/custom/razer        | 2 +-
+ drivers/custom/system76_io  | 2 +-
+ drivers/custom/v4l2loopback | 2 +-
+ 6 files changed, 6 insertions(+), 6 deletions(-)
+
+diff --git a/drivers/custom/evdi b/drivers/custom/evdi
+index 2713cd41932f2bd8697953a205862a68a966b5ba..bd30781170116687cc6bc8615231dc8a9ab74205 160000
+--- a/drivers/custom/evdi
++++ b/drivers/custom/evdi
+@@ -1 +1 @@
+-Subproject commit 2713cd41932f2bd8697953a205862a68a966b5ba
++Subproject commit bd30781170116687cc6bc8615231dc8a9ab74205
+diff --git a/drivers/custom/fanatecff b/drivers/custom/fanatecff
+index 136cb2d65ae3db0f1ad75d4f6d6a688d8688699c..426b20fa841d959645ebe8cb2b90f1df1357541d 160000
+--- a/drivers/custom/fanatecff
++++ b/drivers/custom/fanatecff
+@@ -1 +1 @@
+-Subproject commit 136cb2d65ae3db0f1ad75d4f6d6a688d8688699c
++Subproject commit 426b20fa841d959645ebe8cb2b90f1df1357541d
+diff --git a/drivers/custom/hid-tmff2 b/drivers/custom/hid-tmff2
+index 7a1274d25b2304deed326c5a43bf3617fedcb990..de19c2c3a18e9d1d3dc4e89eae13d8413e3353d2 160000
+--- a/drivers/custom/hid-tmff2
++++ b/drivers/custom/hid-tmff2
+@@ -1 +1 @@
+-Subproject commit 7a1274d25b2304deed326c5a43bf3617fedcb990
++Subproject commit de19c2c3a18e9d1d3dc4e89eae13d8413e3353d2
+diff --git a/drivers/custom/razer b/drivers/custom/razer
+index 477f4d6d3ab7e9deb6310d5bd3742560c5cbe80d..d2ef6275b0a4b8accc30df10993dd0c2ed7f26dd 160000
+--- a/drivers/custom/razer
++++ b/drivers/custom/razer
+@@ -1 +1 @@
+-Subproject commit 477f4d6d3ab7e9deb6310d5bd3742560c5cbe80d
++Subproject commit d2ef6275b0a4b8accc30df10993dd0c2ed7f26dd
+diff --git a/drivers/custom/system76_io b/drivers/custom/system76_io
+index fc71f154ab8d9810f960ba171479c68c44737649..f78f64713c05df3bf8c5a934794fa0b4d951d63f 160000
+--- a/drivers/custom/system76_io
++++ b/drivers/custom/system76_io
+@@ -1 +1 @@
+-Subproject commit fc71f154ab8d9810f960ba171479c68c44737649
++Subproject commit f78f64713c05df3bf8c5a934794fa0b4d951d63f
+diff --git a/drivers/custom/v4l2loopback b/drivers/custom/v4l2loopback
+index 442d720262e150084e7923068fb3c01acc42a253..10231486c47a264f850f148051bc23325034bcb7 160000
+--- a/drivers/custom/v4l2loopback
++++ b/drivers/custom/v4l2loopback
+@@ -1 +1 @@
+-Subproject commit 442d720262e150084e7923068fb3c01acc42a253
++Subproject commit 10231486c47a264f850f148051bc23325034bcb7
 -- 
 2.56.0
 

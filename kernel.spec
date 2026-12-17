@@ -169,18 +169,18 @@ Summary: The Linux kernel
 #  unreleased kernel development snapshot.
 %global released_kernel 1
 # define buildid .local
-%define specrpmversion 7.3.4
-%define specversion 7.3.4
+%define specrpmversion 7.3.9
+%define specversion 7.3.9
 %define patchversion 7.3
-%define pkgrelease an22
+%define pkgrelease an01
 %define kversion 7
-%define tarfile_release 7.3.4
+%define tarfile_release 7.3.9
 # This is needed to do merge window version magic
 %define patchlevel 3
 # This allows pkg_release to have configurable %%{?dist} tag
-%define specrelease an22%{?buildid}%{?dist}
+%define specrelease an01%{?buildid}%{?dist}
 # This defines the kabi tarball version
-%define kabiversion 7.3.4
+%define kabiversion 7.3.9
 
 # If this variable is set to 1, a bpf selftests build failure will cause a
 # fatal kernel package build error
@@ -986,7 +986,7 @@ Source0: linux-%{tarfile_release}.tar.xz
 Source1: Makefile.rhelver
 Source2: %{name}.changelog
 
-%define evdi_version 1.15.0
+%define evdi_version 1.15.1
 %define nvidia_version 620.85.02-an01
 %define nvidia_version_rel 1
 %define nvidia_epoch 3
@@ -4946,7 +4946,8 @@ fi\
 #
 #
 %changelog
-* Mon Dec 14 2026 Antheas Kapenekakis <lkml@antheas.dev> [7.3.4-an22]
+* Thu Dec 17 2026 Antheas Kapenekakis <lkml@antheas.dev> [7.3.9-an01]
+- bump modules (Antheas Kapenekakis)
 - platform/x86/amd: dptc: Add ONEXPLAYER F1 support (Antheas Kapenekakis)
 - gpiolib: acpi: Ignore touchpad and touchscreen wakeup on GPD G1638-01 (Antheas Kapenekakis)
 - hwmon: (gpd-fan) Add GPD Win Max 3 support (Antheas Kapenekakis)
@@ -4954,7 +4955,6 @@ fi\
 - platform/x86/amd: dptc: Add ONEXPLAYER X1 mini support (Antheas Kapenekakis)
 - update nvidia (Antheas Kapenekakis)
 - drm/amd/display: Use panel luminance range for AUX backlight in power module (Ray Wu)
-- drm/amdgpu: Clamp the ATIF backlight curve to its 99 points (Hugo Sales)
 - PCI: Disable GPP7 wakeup by default on ADVAN X-PLAY (Antheas Kapenekakis)
 - update nvidia (Antheas Kapenekakis)
 - platform/x86/amd: dptc: Match all ONEXPLAYER F1 EVA variants (Antheas Kapenekakis)
@@ -4988,8 +4988,6 @@ fi\
 - mirror windows closer and initiate power negotiation during irq, finishing it during delayed work (Antheas Kapenekakis)
 - notify the EC of port state, use centralized ec writes (Antheas Kapenekakis)
 - fix arm rounding (Antheas Kapenekakis)
-- xhci: keep port link_inactive and connected flags in sync when polled (Mathias Nyman)
-- xhci: give back TDs and clean up ep0 after disconnect (Yiyu Zhou)
 - arm64: dts: qcom: Prefer suspend-to-idle on Snapdragon X platforms (Antheas Kapenekakis)
 - firmware: psci: Honor the DT preference for CPU_SUSPEND (Antheas Kapenekakis)
 - dt-bindings: arm: psci: Describe platforms preferring CPU_SUSPEND (Antheas Kapenekakis)
@@ -5010,7 +5008,6 @@ fi\
 - ASoC: codecs: lpass-tx-macro: fix SWR_MIC10/11 routes of TX SMIC MUX0 (Teguh Sobirin)
 - soundwire: qcom: allow the highest numbered port to be allocated (Teguh Sobirin)
 - Bluetooth: hci_qca: add WCN7750 with host-managed supplies (Teguh Sobirin)
-- PCI: qcom: Honor IOMMU provider's #iommu-cells in qcom_pcie_config_sid_1_9_0() (Manivannan Sadhasivam)
 - wifi: ath12k: ahb: add the WCN7750 hybrid-bus transport (Teguh Sobirin)
 - wifi: ath12k: add WCN7750 hw1.0 (Teguh Sobirin)
 - wifi: ath12k: add the WCN7750 copy engine configuration (Teguh Sobirin)
@@ -5057,9 +5054,6 @@ fi\
 - dt-bindings: clock: qcom: Add support for CAMCC for Eliza (Taniya Das)
 - dt-bindings: clock: qcom: document the Eliza GPU Clock Controller (Taniya Das)
 - dt-bindings: clock: qcom: Add video clock controller on Qualcomm Eliza SoC (Taniya Das)
-- arm64: dts: qcom: milos: Add power-domains for camcc and videocc (Taniya Das)
-- dt-bindings: clock: qcom,milos-videocc: Add missing power-domains support (Taniya Das)
-- dt-bindings: clock: qcom,milos-camcc: Add missing power-domains support (Taniya Das)
 - leds: Add driver for HEROIC HTR3212 (Teguh Sobirin)
 - dt-bindings: leds: add HEROIC HTR3212 (Teguh Sobirin)
 - dt-bindings: vendor-prefixes: add HEROIC (Teguh Sobirin)
@@ -5070,7 +5064,6 @@ fi\
 - drm/panel: visionox-vtdr6130: add the RetroidPocket RP6 panel (Teguh Sobirin)
 - dt-bindings: display: panel: visionox,vtdr6130: add RetroidPocket panels (Teguh Sobirin)
 - drm/panel: visionox-vtdr6130: move the panel data into a descriptor (Teguh Sobirin)
-- dt-bindings: vendor-prefixes: Add Retroid Pocket (Aaron Kling)
 - drm/msm/dpu: split a CRTC over two mixers only when one cannot do the mode (Teguh Sobirin)
 - drm/msm/dpu: program MERGE_3D for command mode encoders (Teguh Sobirin)
 - redhat: update CONFIG_LOCAL for ARM (Antheas Kapenekakis)
@@ -5262,6 +5255,56 @@ fi\
 - CI: add Nvidia LTS and Production modules (Antheas Kapenekakis)
 - CI: add akmod modules (Antheas Kapenekakis)
 - [NA] add dev tools (Antheas Kapenekakis)
+
+* Mon Dec 14 2026 Justin M. Forbes <jforbes@fedoraproject.org> [7.3.9-0]
+- hwmon: (dell-smm) Add Dell Pro Precision 7 16 PW716260 to fan control whitelist (Shady Abu-Hussein)
+- interconnect: qcom: sc8280xp: Keep CN1 and PCI0 alive in the wake set (Xilin Wu)
+- Linux v7.3.9
+
+* Sun Dec 06 2026 Justin M. Forbes <jforbes@fedoraproject.org> [7.3.8-0]
+- media: ivsc: csi: Add sensor node in bound callback (Arpith Alexander)
+- Remove F43 from release_targets for EOL (Justin M. Forbes)
+- Linux v7.3.8
+
+* Mon Nov 30 2026 Augusto Caringi <acaringi@redhat.com> [7.3.7-0]
+- redhat/configs: Enable CONFIG_ARM64_ERRATUM_2738461 (Augusto Caringi)
+- Linux v7.3.7
+
+* Mon Nov 23 2026 Augusto Caringi <acaringi@redhat.com> [7.3.6-0]
+- btrfs: fix the fsverity callback where unexpected range is verified (Qu Wenruo)
+- Fix up config for CONFIG_DRM_AMD_DC_DCE (Augusto Caringi)
+- media: ipu-bridge: Add upside-down sensor quirk for Dell XPS 16 DA16260 (Kate Hsuan)
+- Linux v7.3.6
+
+* Tue Nov 17 2026 Augusto Caringi <acaringi@redhat.com> [7.3.5-0]
+- drm/i915/dp: Fix source PHY updates for UHBR links with LTTPRs (Frederik Schwan)
+- Revert "phy: qcom: qmp-pcie: Skip PHY reset if already up" (Michael Burch)
+- firmware: raspberrypi: Add bcm2712 revD compatible check (Peter Robinson)
+- media: ipu-bridge: Add DMI quirk for Dell 14 Premium DA14250 (Keith Harvey)
+- media: ipu-bridge: Add upside-down sensor quirks for the Surface Pro 9 (Fernando Rimoli)
+- media: ipu-bridge: Add upside-down sensor DMI quirk for Samsung Galaxy Book3 Pro (Felipe Calliari)
+- media: ipu-bridge: Keep the clock-noncontinuous property name out of rodata (Fernando Rimoli)
+- media: ipu-bridge: add sensor configuration for OV8858 (INT3477) (Thierry Chatard)
+- media: ipu-bridge: Add the ST VD55G1 (TBE20A1) (Ruslan Koreev)
+- media: ipu-bridge: Add OV13858 sensor config (Sergey Lebedev)
+- media: ipu-bridge: Add upside-down quirk for Surface Pro 11 (Sergey Lebedev)
+- media: ipu-bridge: Add sensor rotation quirk for Dell XPS 14 (Dell 14 Premium) DA14250 (Kate Hsuan)
+- media: ipu-bridge: Add OV01A1B sensor config (Steve Kaznak)
+- media: ipu-bridge: Add upside-down sensor DMI quirk for Samsung Galaxy Book3 Ultra (Felipe Calliari)
+- media: ipu-bridge: Request non-continuous clock for ov5693 on IPU6 (Fernando Rimoli)
+- media: ipu-bridge: Match sensor configs per IPU and add config flags (Fernando Rimoli)
+- media: ipu-bridge: Assign endpoint property indices dynamically (Fernando Rimoli)
+- media: ipu-bridge: Add OVTI5693 to the list of supported sensors (Fernando Rimoli)
+- media: ipu-bridge: Add upside-down quirk for Dell Pro 14 Premium PA14260 (Pierre Pinon)
+- media: ipu-bridge: Add ipu_bridge_get_ipu6() (Sakari Ailus)
+- media: ipu-bridge: Add support additional link frequency (Serin Yeh)
+- media: ipu-bridge: Print more debug information on connected devices (Sakari Ailus)
+- media: cvs: Default selection to VIDEO_INTEL_IPU6 (Sakari Ailus)
+- media: cvs: Drop comments on sub-device operations (Sakari Ailus)
+- media: i2c: cvs: Add Lattice device quirk for VID:0x2ac1 PID:0x20d1 (Kate Hsuan)
+- media: cvs: Use ipu_bridge_get_ipu6() (Sakari Ailus)
+- crypto: testmgr - fix trailing whitespace from merge conflict resolution (Augusto Caringi)
+- Linux v7.3.5
 
 * Tue Nov 10 2026 Augusto Caringi <acaringi@redhat.com> [7.3.4-0]
 - Linux v7.3.4

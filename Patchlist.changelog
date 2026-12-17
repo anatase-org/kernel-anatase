@@ -1,3 +1,99 @@
+https://gitlab.com/cki-project/kernel-ark/-/commit/2ef2cb152fb0b1ba103bc9fa467a7fbcc8d550fc
+ 2ef2cb152fb0b1ba103bc9fa467a7fbcc8d550fc hwmon: (dell-smm) Add Dell Pro Precision 7 16 PW716260 to fan control whitelist
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/45ea5f2174dc51fbc5eb184e944d0dbff9b7969b
+ 45ea5f2174dc51fbc5eb184e944d0dbff9b7969b interconnect: qcom: sc8280xp: Keep CN1 and PCI0 alive in the wake set
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/50a1d3b6874ec2efcc8e0d8b4f1d848223e9910b
+ 50a1d3b6874ec2efcc8e0d8b4f1d848223e9910b media: ivsc: csi: Add sensor node in bound callback
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/1cc5f432911469b9c3a748d0a5a42154f3479074
+ 1cc5f432911469b9c3a748d0a5a42154f3479074 btrfs: fix the fsverity callback where unexpected range is verified
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/8b3efeab1466ca4d96039ee6ba5a781370311259
+ 8b3efeab1466ca4d96039ee6ba5a781370311259 media: ipu-bridge: Add upside-down sensor quirk for Dell XPS 16 DA16260
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/37ecb8d81683591090c7f6e6590f85e142d866d7
+ 37ecb8d81683591090c7f6e6590f85e142d866d7 drm/i915/dp: Fix source PHY updates for UHBR links with LTTPRs
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/eb1479a287cec69d42f652a5345fdbffaa5744ea
+ eb1479a287cec69d42f652a5345fdbffaa5744ea Revert "phy: qcom: qmp-pcie: Skip PHY reset if already up"
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/cd7a91e3a913d3e2fa938cf8707b77dcfba6dce7
+ cd7a91e3a913d3e2fa938cf8707b77dcfba6dce7 firmware: raspberrypi: Add bcm2712 revD compatible check
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/cf2258af3b70138f4cbf6483ac9c923d9f459113
+ cf2258af3b70138f4cbf6483ac9c923d9f459113 media: ipu-bridge: Add DMI quirk for Dell 14 Premium DA14250
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/3b7c9e63ed0052f7a05158dad1a78a1d2e30f88c
+ 3b7c9e63ed0052f7a05158dad1a78a1d2e30f88c media: ipu-bridge: Add upside-down sensor quirks for the Surface Pro 9
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/ef56d8ead685f77c158b5bd461e5516bfa405ea1
+ ef56d8ead685f77c158b5bd461e5516bfa405ea1 media: ipu-bridge: Add upside-down sensor DMI quirk for Samsung Galaxy Book3 Pro
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/e482397988a29736aed6909d68b14fa77ebab837
+ e482397988a29736aed6909d68b14fa77ebab837 media: ipu-bridge: Keep the clock-noncontinuous property name out of rodata
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/48196b31d8b22ea9a54ba153db942c7b697c6831
+ 48196b31d8b22ea9a54ba153db942c7b697c6831 media: ipu-bridge: add sensor configuration for OV8858 (INT3477)
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/7bc624d872f3ef0fe1afbbe6db1d7f7c725a7339
+ 7bc624d872f3ef0fe1afbbe6db1d7f7c725a7339 media: ipu-bridge: Add the ST VD55G1 (TBE20A1)
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/83e42b6435901bfa4f9a35ca4280e07865c1faaf
+ 83e42b6435901bfa4f9a35ca4280e07865c1faaf media: ipu-bridge: Add OV13858 sensor config
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/c293da30cc2fa0f66c229a9e7e41b18af6c0ba7e
+ c293da30cc2fa0f66c229a9e7e41b18af6c0ba7e media: ipu-bridge: Add upside-down quirk for Surface Pro 11
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/0d94abf8af7d10b1388f6cc4665686e20d9a53e8
+ 0d94abf8af7d10b1388f6cc4665686e20d9a53e8 media: ipu-bridge: Add sensor rotation quirk for Dell XPS 14 (Dell 14 Premium) DA14250
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/b5afb85c9b44b049add06b1898f1abb5343741c3
+ b5afb85c9b44b049add06b1898f1abb5343741c3 media: ipu-bridge: Add OV01A1B sensor config
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/b8d286ce0239812e3ccc162a91df20b9b335494a
+ b8d286ce0239812e3ccc162a91df20b9b335494a media: ipu-bridge: Add upside-down sensor DMI quirk for Samsung Galaxy Book3 Ultra
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/05d96868d22d69516b53d921c093af2f8c29696a
+ 05d96868d22d69516b53d921c093af2f8c29696a media: ipu-bridge: Request non-continuous clock for ov5693 on IPU6
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/b35a51cc08734c58d85d8f7f8478e004c5999530
+ b35a51cc08734c58d85d8f7f8478e004c5999530 media: ipu-bridge: Match sensor configs per IPU and add config flags
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/1c28ac10741dccfb43604fa18637aa66e41e9526
+ 1c28ac10741dccfb43604fa18637aa66e41e9526 media: ipu-bridge: Assign endpoint property indices dynamically
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/66b09563fefcc171bfd688f58cdea4f9140025e9
+ 66b09563fefcc171bfd688f58cdea4f9140025e9 media: ipu-bridge: Add OVTI5693 to the list of supported sensors
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/f156cd8e968755d54acb79d643d7812a896bc27a
+ f156cd8e968755d54acb79d643d7812a896bc27a media: ipu-bridge: Add upside-down quirk for Dell Pro 14 Premium PA14260
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/65df83e1dbb91276026037c9b42dc05fe2fe050e
+ 65df83e1dbb91276026037c9b42dc05fe2fe050e media: ipu-bridge: Add ipu_bridge_get_ipu6()
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/1a7b02b4e05d1a3d8224a87d5e800ce0ee9ee381
+ 1a7b02b4e05d1a3d8224a87d5e800ce0ee9ee381 media: ipu-bridge: Add support additional link frequency
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/fa20d77873bec1624d057bd9a0b64cf87909bfe2
+ fa20d77873bec1624d057bd9a0b64cf87909bfe2 media: ipu-bridge: Print more debug information on connected devices
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/731ad1bb07772955d234095b03cf1b613e6b4c25
+ 731ad1bb07772955d234095b03cf1b613e6b4c25 media: cvs: Default selection to VIDEO_INTEL_IPU6
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/36f73f3ca5af46da2e219f6b8606009dcb07bb69
+ 36f73f3ca5af46da2e219f6b8606009dcb07bb69 media: cvs: Drop comments on sub-device operations
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/9e90994cbb860fa3fd53cf0e5e5a03c581584a8b
+ 9e90994cbb860fa3fd53cf0e5e5a03c581584a8b media: i2c: cvs: Add Lattice device quirk for VID:0x2ac1 PID:0x20d1
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/a9708a2d4d9f5cab777de485d886d1caf520b18c
+ a9708a2d4d9f5cab777de485d886d1caf520b18c media: cvs: Use ipu_bridge_get_ipu6()
+
+https://gitlab.com/cki-project/kernel-ark/-/commit/f03e29f2bf5f5bad488b745c5a9188f895cfde76
+ f03e29f2bf5f5bad488b745c5a9188f895cfde76 crypto: testmgr - fix trailing whitespace from merge conflict resolution
+
 https://gitlab.com/cki-project/kernel-ark/-/commit/4b2ceb8e419608f3bb30ccce795612c15647cc48
  4b2ceb8e419608f3bb30ccce795612c15647cc48 rtc: Add Raspberry Pi 5 RTC driver
 

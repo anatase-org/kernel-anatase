@@ -4399,7 +4399,7 @@ index 0000000..23c6233
 +BMI260_IMPORT_NS;
 # ----------------------------------------
 # Module: evdi
-# Version: v1.15.0
+# Version: bd30781
 # ----------------------------------------
 diff --git a/drivers/custom/evdi/module/Kconfig b/drivers/custom/evdi/module/Kconfig
 new file mode 100644
@@ -4443,7 +4443,7 @@ index 0000000..4b8a6de
 +
 diff --git a/drivers/custom/evdi/module/Makefile b/drivers/custom/evdi/module/Makefile
 new file mode 100644
-index 0000000..13106a2
+index 0000000..aa0a45f
 --- /dev/null
 +++ b/drivers/custom/evdi/module/Makefile
 @@ -0,0 +1,119 @@
@@ -4522,7 +4522,7 @@ index 0000000..13106a2
 +DKMS ?= dkms
 +RM ?= rm
 +
-+MODVER=1.15.0
++MODVER=1.15.1
 +
 +ifeq ($(KVER),)
 +	KVER := $(shell uname -r)
@@ -4568,11 +4568,12 @@ index 0000000..13106a2
 +endif # ifneq ($(DKMS_BUILD),)
 diff --git a/drivers/custom/evdi/module/conftest.sh b/drivers/custom/evdi/module/conftest.sh
 new file mode 100755
-index 0000000..6d4ec02
+index 0000000..166f36b
 --- /dev/null
 +++ b/drivers/custom/evdi/module/conftest.sh
-@@ -0,0 +1,401 @@
+@@ -0,0 +1,427 @@
 +#!/bin/sh
++# SPDX-License-Identifier: GPL-2.0-only
 +#
 +# Copyright (c) 2026 DisplayLink (UK) Ltd.
 +#
@@ -4606,6 +4607,7 @@ index 0000000..6d4ec02
 +	done
 +}
 +CFLAGS=$(requote "$@")
++CFLAGS="$CFLAGS '-DKBUILD_MODNAME=\"conftest\"' '-DKBUILD_BASENAME=\"conftest\"'"
 +
 +WORKDIR="$(mktemp -d)"
 +trap 'rm -rf "$WORKDIR"' EXIT
@@ -4720,6 +4722,30 @@ index 0000000..6d4ec02
 +compile_test EVDI_HAVE_DRM_GEM_PLANE_HELPER_PREPARE_FB <<'EOF'
 +#include <drm/drm_gem_atomic_helper.h>
 +void *conftest = (void *)&drm_gem_plane_helper_prepare_fb;
++EOF
++
++# <drm/drm_fb_helper.h> removed in 7.4.
++compile_test EVDI_HAVE_DRM_FB_HELPER_H <<'EOF'
++#include <drm/drm_fb_helper.h>
++static void conftest(void) { }
++EOF
++
++
++# <drm/drm_fb_helper.h> moved to <drm/clients/drm_fbdev_helper.h> in 7.4.
++compile_test EVDI_HAVE_CLIENTS_DRM_FBDEV_HELPER_H <<'EOF'
++#include <drm/clients/drm_fbdev_helper.h>
++static void conftest(void) { }
++EOF
++
++# drm_crtc_funcs/drm_plane_funcs lost .reset in 7.4 (use .atomic_create_state).
++compile_test EVDI_HAVE_CRTC_PLANE_FUNCS_RESET <<'EOF'
++#include <drm/drm_crtc.h>
++#include <drm/drm_plane.h>
++static void conftest(struct drm_crtc_funcs *c, struct drm_plane_funcs *p)
++{
++	c->reset = (void *)0;
++	p->reset = (void *)0;
++}
 +EOF
 +
 +# drm_mode_config_funcs lost its .output_poll_changed member in 6.12.
@@ -5188,10 +5214,10 @@ index 0000000..1868921
 +}
 diff --git a/drivers/custom/evdi/module/evdi_cursor.c b/drivers/custom/evdi/module/evdi_cursor.c
 new file mode 100644
-index 0000000..74c2a48
+index 0000000..245087b
 --- /dev/null
 +++ b/drivers/custom/evdi/module/evdi_cursor.c
-@@ -0,0 +1,290 @@
+@@ -0,0 +1,289 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * evdi_cursor.c
@@ -5317,11 +5343,10 @@ index 0000000..74c2a48
 +	int err = 0;
 +
 +	evdi_cursor_lock(cursor);
-+	if (obj && !obj->vmapping)
-+		err = evdi_gem_vmap(obj);
-+
-+	if (err != 0) {
-+		EVDI_ERROR("Failed to map cursor.\n");
++	if (obj)
++		err = evdi_gem_ensure_vmap(obj);
++	if (err) {
++		EVDI_ERROR("Failed to map cursor\n");
 +		obj = NULL;
 +	}
 +
@@ -6102,13 +6127,13 @@ index 0000000..59f7319
 +
 diff --git a/drivers/custom/evdi/module/evdi_drm_drv.h b/drivers/custom/evdi/module/evdi_drm_drv.h
 new file mode 100644
-index 0000000..ad6ff9e
+index 0000000..ff0c31b
 --- /dev/null
 +++ b/drivers/custom/evdi/module/evdi_drm_drv.h
-@@ -0,0 +1,188 @@
+@@ -0,0 +1,194 @@
 +/* SPDX-License-Identifier: GPL-2.0-only
 + * Copyright (C) 2012 Red Hat
-+ * Copyright (c) 2015 - 2020 DisplayLink (UK) Ltd.
++ * Copyright (c) 2015 - 2026 DisplayLink (UK) Ltd.
 + *
 + * Based on parts on udlfb.c:
 + * Copyright (C) 2009 its respective authors
@@ -6144,7 +6169,12 @@ index 0000000..ad6ff9e
 +#include <drm/drm_rect.h>
 +#include <drm/drm_gem.h>
 +#include <drm/drm_framebuffer.h>
++#ifdef EVDI_HAVE_CLIENTS_DRM_FBDEV_HELPER_H
++#include <drm/clients/drm_fbdev_helper.h>
++#endif
++#ifdef EVDI_HAVE_DRM_FB_HELPER_H
 +#include <drm/drm_fb_helper.h>
++#endif
 +
 +#include "evdi_debug.h"
 +#include "tests/evdi_test.h"
@@ -6155,6 +6185,7 @@ index 0000000..ad6ff9e
 +struct evdi_device {
 +	struct drm_device *ddev;
 +	struct drm_connector *conn;
++	struct drm_crtc *crtc;
 +	struct evdi_cursor *cursor;
 +	bool cursor_events_enabled;
 +
@@ -6174,6 +6205,7 @@ index 0000000..ad6ff9e
 +	unsigned int pages_pin_count;
 +	struct mutex pages_lock;
 +	void *vmapping;
++	struct mutex vmapping_lock;
 +#if defined(EVDI_HAVE_IOSYS_MAP) || defined(EVDI_HAVE_DMA_BUF_MAP)
 +	bool vmap_is_iomem;
 +#endif
@@ -6232,8 +6264,7 @@ index 0000000..ad6ff9e
 +			   struct dma_buf_attachment *attach,
 +			   struct sg_table *sg);
 +
-+int evdi_gem_vmap(struct evdi_gem_object *obj);
-+void evdi_gem_vunmap(struct evdi_gem_object *obj);
++int evdi_gem_ensure_vmap(struct evdi_gem_object *obj);
 +int evdi_drm_gem_mmap(struct file *filp, struct vm_area_struct *vma);
 +
 +#ifdef EVDI_HAVE_VM_FAULT_T
@@ -6375,10 +6406,10 @@ index 0000000..9424b38
 +}
 diff --git a/drivers/custom/evdi/module/evdi_fb.c b/drivers/custom/evdi/module/evdi_fb.c
 new file mode 100644
-index 0000000..b53405d
+index 0000000..43332d7
 --- /dev/null
 +++ b/drivers/custom/evdi/module/evdi_fb.c
-@@ -0,0 +1,309 @@
+@@ -0,0 +1,314 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Copyright (C) 2012 Red Hat
@@ -6400,7 +6431,12 @@ index 0000000..b53405d
 +#endif
 +#include <drm/drm_crtc.h>
 +#include <drm/drm_crtc_helper.h>
++#ifdef EVDI_HAVE_CLIENTS_DRM_FBDEV_HELPER_H
++#include <drm/clients/drm_fbdev_helper.h>
++#endif
++#ifdef EVDI_HAVE_DRM_FB_HELPER_H
 +#include <drm/drm_fb_helper.h>
++#endif
 +#include <drm/drm_atomic.h>
 +#include <drm/drm_print.h>
 +#ifdef EVDI_HAVE_ATOMIC_DIRTYFB
@@ -6690,10 +6726,10 @@ index 0000000..b53405d
 +}
 diff --git a/drivers/custom/evdi/module/evdi_gem.c b/drivers/custom/evdi/module/evdi_gem.c
 new file mode 100644
-index 0000000..fa9d3d4
+index 0000000..f48909d
 --- /dev/null
 +++ b/drivers/custom/evdi/module/evdi_gem.c
-@@ -0,0 +1,589 @@
+@@ -0,0 +1,608 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Copyright (C) 2012 Red Hat
@@ -6815,6 +6851,7 @@ index 0000000..fa9d3d4
 +	obj->allow_sw_cursor_rect_updates = false;
 +
 +	mutex_init(&obj->pages_lock);
++	mutex_init(&obj->vmapping_lock);
 +
 +	return obj;
 +}
@@ -6837,6 +6874,8 @@ index 0000000..fa9d3d4
 +	ret = drm_gem_handle_create(file, &obj->base, &handle);
 +	if (ret) {
 +		drm_gem_object_release(&obj->base);
++		mutex_destroy(&obj->pages_lock);
++		mutex_destroy(&obj->vmapping_lock);
 +		kfree(obj);
 +		return ret;
 +	}
@@ -6986,7 +7025,7 @@ index 0000000..fa9d3d4
 +static void evdi_unpin_pages(struct evdi_gem_object *obj)
 +{
 +	mutex_lock(&obj->pages_lock);
-+	if (--obj->pages_pin_count == 0)
++	if (--obj->pages_pin_count == 0 && !obj->base.import_attach)
 +		evdi_gem_put_pages(obj);
 +	mutex_unlock(&obj->pages_lock);
 +}
@@ -7062,10 +7101,14 @@ index 0000000..fa9d3d4
 +}
 +#endif
 +
-+int evdi_gem_vmap(struct evdi_gem_object *obj)
++int evdi_gem_ensure_vmap(struct evdi_gem_object *obj)
 +{
 +	int page_count = DIV_ROUND_UP(obj->base.size, PAGE_SIZE);
-+	int ret;
++	int ret = 0;
++
++	mutex_lock(&obj->vmapping_lock);
++	if (obj->vmapping)
++		goto unlock;
 +
 +	if (evdi_drm_gem_object_use_import_attach(&obj->base)) {
 +#ifdef EVDI_HAVE_IOSYS_MAP
@@ -7080,29 +7123,40 @@ index 0000000..fa9d3d4
 +# else
 +		ret = dma_buf_vmap(obj->base.import_attach->dmabuf, &map);
 +# endif
-+		if (ret)
-+			return -ENOMEM;
++
++		if (ret) {
++			ret = -ENOMEM;
++			goto unlock;
++		}
++
 +		obj->vmapping = map.vaddr;
 +		obj->vmap_is_iomem = map.is_iomem;
 +#else
 +		obj->vmapping = dma_buf_vmap(obj->base.import_attach->dmabuf);
-+		if (!obj->vmapping)
-+			return -ENOMEM;
++		if (!obj->vmapping) {
++			ret = -ENOMEM;
++			goto unlock;
++		}
 +#endif
-+		return 0;
++	} else {
++		ret = evdi_pin_pages(obj);
++		if (ret)
++			goto unlock;
++
++		obj->vmapping = vmap(obj->pages, page_count, 0, PAGE_KERNEL);
++		if (!obj->vmapping) {
++			evdi_unpin_pages(obj);
++			ret = -ENOMEM;
++			goto unlock;
++		}
 +	}
 +
-+	ret = evdi_pin_pages(obj);
-+	if (ret)
-+		return ret;
-+
-+	obj->vmapping = vmap(obj->pages, page_count, 0, PAGE_KERNEL);
-+	if (!obj->vmapping)
-+		return -ENOMEM;
-+	return 0;
++unlock:
++	mutex_unlock(&obj->vmapping_lock);
++	return ret;
 +}
 +
-+void evdi_gem_vunmap(struct evdi_gem_object *obj)
++static void evdi_gem_vunmap(struct evdi_gem_object *obj)
 +{
 +	if (evdi_drm_gem_object_use_import_attach(&obj->base)) {
 +#ifdef EVDI_HAVE_IOSYS_MAP
@@ -7159,6 +7213,7 @@ index 0000000..fa9d3d4
 +	if (gem_obj->dev->vma_offset_manager)
 +		drm_gem_free_mmap_offset(gem_obj);
 +	mutex_destroy(&obj->pages_lock);
++	mutex_destroy(&obj->vmapping_lock);
 +	drm_gem_object_release(&obj->base);
 +	kfree(obj);
 +}
@@ -7515,14 +7570,14 @@ index 0000000..04d9f40
 +}
 diff --git a/drivers/custom/evdi/module/evdi_modeset.c b/drivers/custom/evdi/module/evdi_modeset.c
 new file mode 100644
-index 0000000..6fe779f
+index 0000000..d1b896b
 --- /dev/null
 +++ b/drivers/custom/evdi/module/evdi_modeset.c
-@@ -0,0 +1,551 @@
+@@ -0,0 +1,566 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Copyright (C) 2012 Red Hat
-+ * Copyright (c) 2015 - 2020 DisplayLink (UK) Ltd.
++ * Copyright (c) 2015 - 2026 DisplayLink (UK) Ltd.
 + *
 + * Based on parts on udlfb.c:
 + * Copyright (C) 2009 its respective authors
@@ -7725,7 +7780,11 @@ index 0000000..6fe779f
 +#endif
 +
 +static const struct drm_crtc_funcs evdi_crtc_funcs = {
++#ifdef EVDI_HAVE_CRTC_PLANE_FUNCS_RESET
 +	.reset                  = drm_atomic_helper_crtc_reset,
++#else
++	.atomic_create_state    = drm_atomic_helper_crtc_create_state,
++#endif
 +	.destroy                = evdi_crtc_destroy,
 +	.set_config             = drm_atomic_helper_set_config,
 +	.page_flip              = drm_atomic_helper_page_flip,
@@ -7906,6 +7965,9 @@ index 0000000..6fe779f
 +					rect = evdi_painter_framebuffer_size(evdi->painter);
 +				}
 +				evdi_painter_mark_dirty(evdi, &rect);
++			} else if (old_state && old_state->fb) {
++				evdi_cursor_atomic_get_rect(&old_rect, old_state);
++				evdi_painter_mark_dirty(evdi, &old_rect);
 +			}
 +			return;
 +		}
@@ -7941,7 +8003,11 @@ index 0000000..6fe779f
 +	.update_plane = drm_atomic_helper_update_plane,
 +	.disable_plane = drm_atomic_helper_disable_plane,
 +	.destroy = drm_plane_cleanup,
++#ifdef EVDI_HAVE_CRTC_PLANE_FUNCS_RESET
 +	.reset = drm_atomic_helper_plane_reset,
++#else
++	.atomic_create_state = drm_atomic_helper_plane_create_state,
++#endif
 +	.atomic_duplicate_state = drm_atomic_helper_plane_duplicate_state,
 +	.atomic_destroy_state = drm_atomic_helper_plane_destroy_state,
 +};
@@ -7993,6 +8059,7 @@ index 0000000..6fe779f
 +
 +static int evdi_crtc_init(struct drm_device *dev)
 +{
++	struct evdi_device *evdi = dev->dev_private;
 +	struct drm_crtc *crtc = NULL;
 +	struct drm_plane *primary_plane = NULL;
 +	struct drm_plane *cursor_plane = NULL;
@@ -8023,6 +8090,9 @@ index 0000000..6fe779f
 +
 +	EVDI_DEBUG("drm_crtc_init: %d p%p\n", status, primary_plane);
 +	drm_crtc_helper_add(crtc, &evdi_helper_funcs);
++
++	if (!status)
++		evdi->crtc = crtc;
 +
 +	return 0;
 +}
@@ -8072,13 +8142,13 @@ index 0000000..6fe779f
 +}
 diff --git a/drivers/custom/evdi/module/evdi_painter.c b/drivers/custom/evdi/module/evdi_painter.c
 new file mode 100644
-index 0000000..5cc69ad
+index 0000000..ae38b7b
 --- /dev/null
 +++ b/drivers/custom/evdi/module/evdi_painter.c
-@@ -0,0 +1,1535 @@
+@@ -0,0 +1,1605 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
-+ * Copyright (c) 2013 - 2020 DisplayLink (UK) Ltd.
++ * Copyright (c) 2013 - 2026 DisplayLink (UK) Ltd.
 + *
 + * This file is subject to the terms and conditions of the GNU General Public
 + * License v2. See the file COPYING in the main directory of this archive for
@@ -8683,6 +8753,7 @@ index 0000000..5cc69ad
 +	struct drm_pending_event *event = create_mode_changed_event(
 +		current_mode, bits_per_pixel, pixel_format);
 +
++	EVDI_TEST_HOOK(evdi_testhook_painter_send_mode_changed(current_mode));
 +	evdi_painter_send_event(painter, event);
 +}
 +
@@ -8990,6 +9061,71 @@ index 0000000..5cc69ad
 +	}
 +}
 +
++/*
++ * A replug that completes within the compositor's hotplug hysteresis (3s in
++ * mutter) is coalesced away, so no atomic commit follows the reconnect and the
++ * painter - whose scanout buffer was dropped on disconnect - never starts
++ * producing frames again. The KMS pipeline itself was never torn down, so
++ * re-emit from the live crtc/plane state what a commit would have emitted.
++ */
++static void evdi_painter_replay_kms_state(struct evdi_device *evdi)
++{
++	struct evdi_painter *painter = evdi->painter;
++	struct drm_crtc *crtc = evdi->crtc;
++	struct drm_plane *primary = crtc ? crtc->primary : NULL;
++	struct drm_modeset_acquire_ctx ctx;
++	struct evdi_framebuffer *efb = NULL;
++	struct drm_display_mode mode = { 0 };
++	struct drm_clip_rect rect;
++	int ret;
++
++	if (!primary)
++		return;
++
++	drm_modeset_acquire_init(&ctx, 0);
++retry:
++	ret = drm_modeset_lock(&crtc->mutex, &ctx);
++	if (!ret)
++		ret = drm_modeset_lock(&primary->mutex, &ctx);
++
++	if (ret == -EDEADLK) {
++		ret = drm_modeset_backoff(&ctx);
++		if (!ret)
++			goto retry;
++	}
++
++	if (!ret &&
++	    crtc->state && crtc->state->active &&
++	    primary->state && primary->state->fb &&
++	    primary->state->crtc == crtc) {
++		efb = to_evdi_fb(primary->state->fb);
++		drm_framebuffer_get(&efb->base);
++		mode = crtc->state->adjusted_mode;
++	}
++
++	drm_modeset_drop_locks(&ctx);
++	drm_modeset_acquire_fini(&ctx);
++
++	if (!efb)
++		return;
++
++	EVDI_INFO("(card%d) Reconnected without modeset, replaying %dx%d@%d\n",
++		  evdi->dev_index, mode.hdisplay, mode.vdisplay,
++		  drm_mode_vrefresh(&mode));
++
++	evdi_painter_set_scanout_buffer(painter, efb);
++	evdi_painter_mode_changed_notify(evdi, &mode);
++	/* Keep it armed so a commit still in flight notifies again. */
++	evdi_painter_force_full_modeset(painter);
++	evdi_painter_dpms_notify(painter, DRM_MODE_DPMS_ON);
++
++	rect = evdi_painter_framebuffer_size(painter);
++	evdi_painter_mark_dirty(evdi, &rect);
++	evdi_painter_send_update_ready_if_needed(painter);
++
++	drm_framebuffer_put(&efb->base);
++}
++
 +static int
 +evdi_painter_connect(struct evdi_device *evdi,
 +		     void const __user *edid_data, unsigned int edid_length,
@@ -8999,6 +9135,7 @@ index 0000000..5cc69ad
 +{
 +	struct evdi_painter *painter = evdi->painter;
 +	struct edid *new_edid = NULL;
++	bool was_connected;
 +	char buf[100];
 +
 +	evdi_log_process(buf, sizeof(buf));
@@ -9029,6 +9166,7 @@ index 0000000..5cc69ad
 +
 +	painter_lock(painter);
 +
++	was_connected = painter->is_connected;
 +	evdi->pixel_area_limit = pixel_area_limit;
 +	evdi->pixel_per_second_limit = pixel_per_second_limit;
 +	painter->drm_filp = file;
@@ -9044,6 +9182,10 @@ index 0000000..5cc69ad
 +	painter_unlock(painter);
 +
 +	EVDI_INFO("(card%d) Connected with %s\n", evdi->dev_index, buf);
++
++	/* A double connect keeps the painter armed, nothing to replay. */
++	if (!was_connected)
++		evdi_painter_replay_kms_state(evdi);
 +
 +	drm_helper_hpd_irq_event(evdi->ddev);
 +
@@ -9209,20 +9351,13 @@ index 0000000..5cc69ad
 +	vblank = painter->vblank;
 +	painter->vblank = NULL;
 +
-+
 +	painter_unlock(painter);
 +
-+	if (!efb->obj->vmapping) {
-+		if (evdi_gem_vmap(efb->obj) == -ENOMEM) {
-+			EVDI_ERROR("Failed to map scanout buffer\n");
-+			err = -EFAULT;
-+			goto err_fb;
-+		}
-+		if (!efb->obj->vmapping) {
-+			EVDI_ERROR("Inexistent vmapping\n");
-+			err = -EFAULT;
-+			goto err_fb;
-+		}
++	err = evdi_gem_ensure_vmap(efb->obj);
++	if (err) {
++		EVDI_ERROR("Failed to map scanout buffer\n");
++		err = -EFAULT;
++		goto err_fb;
 +	}
 +
 +	if ((unsigned int)cmd->buf_width != efb->base.width ||
@@ -9361,10 +9496,9 @@ index 0000000..5cc69ad
 +	ktime_t copy_start_time = 0;
 +	ktime_t copy_end_time = 0;
 +	uint32_t copy_time = 0;
-+
++	int ret = 0;
 +
 +	fb = drm_framebuffer_lookup(painter->drm_device, painter->drm_filp, val);
-+
 +	if (!fb) {
 +		EVDI_ERROR("Failed to lookup fb %llu\n", val);
 +		return 0;
@@ -9374,26 +9508,32 @@ index 0000000..5cc69ad
 +	dst_buf_size = fb->obj[0]->size;
 +	dst_mapping.vaddr = vmalloc(dst_buf_size);
 +
-+	if (evdi_gem_vmap(efb->obj) == -ENOMEM || !efb->obj->vmapping) {
-+		EVDI_ERROR("Failed to map buffer\n");
-+		goto put_fb;
++	if (!dst_mapping.vaddr) {
++		EVDI_ERROR("Failed to allocate buffer\n");
++		goto out;
 +	}
 +
-+	drm_gem_fb_begin_cpu_access(fb, DMA_FROM_DEVICE);
++	if (evdi_gem_ensure_vmap(efb->obj)) {
++		EVDI_ERROR("Failed to map buffer\n");
++		goto out;
++	}
++
++	ret = drm_gem_fb_begin_cpu_access(fb, DMA_FROM_DEVICE);
++	if (ret) {
++		EVDI_ERROR("Failed to begin CPU access\n");
++		goto out;
++	}
++
 +	copy_start_time = ktime_get();
-+
 +	memcpy(dst_mapping.vaddr, efb->obj->vmapping, dst_buf_size);
-+
 +	copy_end_time = ktime_get();
 +	drm_gem_fb_end_cpu_access(fb, DMA_FROM_DEVICE);
 +
-+	evdi_gem_vunmap(efb->obj);
-+	vfree(dst_mapping.vaddr);
 +	copy_time = ktime_to_ms(copy_end_time - copy_start_time);
-+
 +	EVDI_DEBUG("debugfs: measure_copy_fb %llu takes %u [ms]\n", val, copy_time);
-+put_fb:
 +
++out:
++	vfree(dst_mapping.vaddr);
 +	drm_framebuffer_put(fb);
 +	return copy_time;
 +}
@@ -9665,10 +9805,10 @@ index 0000000..5d67c6b
 +#endif /* EVDI_PARAMS_H */
 diff --git a/drivers/custom/evdi/module/evdi_platform_dev.c b/drivers/custom/evdi/module/evdi_platform_dev.c
 new file mode 100644
-index 0000000..62140c5
+index 0000000..283a761
 --- /dev/null
 +++ b/drivers/custom/evdi/module/evdi_platform_dev.c
-@@ -0,0 +1,150 @@
+@@ -0,0 +1,152 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Copyright (c) 2020 DisplayLink (UK) Ltd.
@@ -9807,7 +9947,7 @@ index 0000000..62140c5
 +	}
 +}
 +
-+void evdi_platform_device_unlink_if_linked_with(struct platform_device *pdev,
++bool evdi_platform_device_unlink_if_linked_with(struct platform_device *pdev,
 +				struct device *parent)
 +{
 +	struct evdi_platform_device_data *data = platform_get_drvdata(pdev);
@@ -9817,11 +9957,13 @@ index 0000000..62140c5
 +		data->symlinked = false;
 +		data->parent = NULL;
 +		EVDI_INFO("Detached from parent device\n");
++		return true;
 +	}
++	return false;
 +}
 diff --git a/drivers/custom/evdi/module/evdi_platform_dev.h b/drivers/custom/evdi/module/evdi_platform_dev.h
 new file mode 100644
-index 0000000..73bd399
+index 0000000..44fdc5e
 --- /dev/null
 +++ b/drivers/custom/evdi/module/evdi_platform_dev.h
 @@ -0,0 +1,47 @@
@@ -9867,21 +10009,21 @@ index 0000000..73bd399
 +bool evdi_platform_device_is_free(struct platform_device *pdev);
 +void evdi_platform_device_link(struct platform_device *pdev,
 +				struct device *parent);
-+void evdi_platform_device_unlink_if_linked_with(struct platform_device *pdev,
++bool evdi_platform_device_unlink_if_linked_with(struct platform_device *pdev,
 +				struct device *parent);
 +
 +#endif
 +
 diff --git a/drivers/custom/evdi/module/evdi_platform_drv.c b/drivers/custom/evdi/module/evdi_platform_drv.c
 new file mode 100644
-index 0000000..b83f12f
+index 0000000..434b6a7
 --- /dev/null
 +++ b/drivers/custom/evdi/module/evdi_platform_drv.c
-@@ -0,0 +1,261 @@
+@@ -0,0 +1,262 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Copyright (C) 2012 Red Hat
-+ * Copyright (c) 2015 - 2020 DisplayLink (UK) Ltd.
++ * Copyright (c) 2015 - 2026 DisplayLink (UK) Ltd.
 + *
 + * This file is subject to the terms and conditions of the GNU General Public
 + * License v2. See the file COPYING in the main directory of this archive for
@@ -9905,6 +10047,7 @@ index 0000000..b83f12f
 +MODULE_AUTHOR("DisplayLink (UK) Ltd.");
 +MODULE_DESCRIPTION("Extensible Virtual Display Interface");
 +MODULE_LICENSE("GPL");
++MODULE_VERSION(__stringify(DRIVER_MAJOR) "." __stringify(DRIVER_MINOR) "." __stringify(DRIVER_PATCH));
 +
 +#define EVDI_DEVICE_COUNT_MAX 16
 +
@@ -9935,15 +10078,15 @@ index 0000000..b83f12f
 +
 +	if (!usb_dev)
 +		return 0;
-+	if (action != BUS_NOTIFY_DEL_DEVICE)
++	if (action != USB_DEVICE_REMOVE)
 +		return 0;
 +
 +	for (i = 0; i < EVDI_DEVICE_COUNT_MAX; ++i) {
 +		pdev = g_ctx.devices[i];
 +		if (!pdev)
 +			continue;
-+		evdi_platform_device_unlink_if_linked_with(pdev, &usb_dev->dev);
-+		if (pdev->dev.parent == &usb_dev->dev) {
++		if (evdi_platform_device_unlink_if_linked_with(pdev, &usb_dev->dev) &&
++		    i >= evdi_initial_device_count) {
 +			EVDI_INFO("Parent USB removed. Removing evdi.%d\n", i);
 +			evdi_platform_dev_destroy(pdev);
 +			evdi_platform_drv_context_lock((&g_ctx));
@@ -10141,7 +10284,7 @@ index 0000000..b83f12f
 +module_exit(evdi_exit);
 diff --git a/drivers/custom/evdi/module/evdi_platform_drv.h b/drivers/custom/evdi/module/evdi_platform_drv.h
 new file mode 100644
-index 0000000..c9faf4c
+index 0000000..f8a0f54
 --- /dev/null
 +++ b/drivers/custom/evdi/module/evdi_platform_drv.h
 @@ -0,0 +1,44 @@
@@ -10175,12 +10318,12 @@ index 0000000..c9faf4c
 +#define DRIVER_NAME   "evdi"
 +#define DRIVER_DESC   "Extensible Virtual Display Interface"
 +#ifdef EVDI_HAVE_DRM_DRIVER_DATE
-+#define DRIVER_DATE   "20260625"
++#define DRIVER_DATE   "20260915"
 +#endif
 +
 +#define DRIVER_MAJOR 1
 +#define DRIVER_MINOR 15
-+#define DRIVER_PATCH 0
++#define DRIVER_PATCH 1
 +
 +void evdi_platform_remove_all_devices(struct device *device);
 +unsigned int evdi_platform_device_count(struct device *device);
@@ -10498,24 +10641,24 @@ index 0000000..9207bf7
 +#endif
 diff --git a/drivers/custom/evdi/module/tests/Makefile b/drivers/custom/evdi/module/tests/Makefile
 new file mode 100644
-index 0000000..5714ba7
+index 0000000..9c5f6f9
 --- /dev/null
 +++ b/drivers/custom/evdi/module/tests/Makefile
 @@ -0,0 +1,5 @@
 +
 +ccflags-$(CONFIG_DRM_EVDI_KUNIT_TEST) += -I$(srctree)/drivers/gpu/drm/evdi
 +
-+obj-$(CONFIG_DRM_EVDI_KUNIT_TEST) += evdi_test.o test_evdi_vt_switch.o evdi_fake_user_client.o evdi_fake_compositor.o
++obj-$(CONFIG_DRM_EVDI_KUNIT_TEST) += evdi_test.o test_evdi_vt_switch.o test_evdi_hotplug.o evdi_fake_user_client.o evdi_fake_compositor.o
 +
 diff --git a/drivers/custom/evdi/module/tests/evdi_fake_compositor.c b/drivers/custom/evdi/module/tests/evdi_fake_compositor.c
 new file mode 100644
-index 0000000..afa1473
+index 0000000..fd4a5b0
 --- /dev/null
 +++ b/drivers/custom/evdi/module/tests/evdi_fake_compositor.c
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,99 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
-+ * Copyright (c) 2024 DisplayLink (UK) Ltd.
++ * Copyright (c) 2024 - 2026 DisplayLink (UK) Ltd.
 + *
 + * This file is subject to the terms and conditions of the GNU General Public
 + * License v2. See the file COPYING in the main directory of this archive for
@@ -10560,6 +10703,8 @@ index 0000000..afa1473
 +		.base = {
 +			.format = drm_format_info(DRM_FORMAT_XRGB8888),
 +			.pitches = { 4*640, 0, 0 },
++			.width = 640,
++			.height = 480,
 +			},
 +		.obj = NULL,
 +		.active = true
@@ -10570,19 +10715,44 @@ index 0000000..afa1473
 +	memcpy(&compositor_data->mode, &default_mode, sizeof(default_mode));
 +}
 +
++/* Stands in for the atomic commit a real compositor would have done. */
++static void fake_compositor_set_kms_state(struct drm_device *device,
++					  struct evdi_framebuffer *efb,
++					  struct drm_display_mode *mode)
++{
++	struct evdi_device *evdi = (struct evdi_device *)device->dev_private;
++	struct drm_crtc *crtc = evdi->crtc;
++	struct drm_plane *primary = crtc ? crtc->primary : NULL;
++
++	if (!crtc || !crtc->state || !primary || !primary->state)
++		return;
++
++	crtc->state->enable = efb != NULL;
++	crtc->state->active = efb != NULL;
++	primary->state->crtc = efb ? crtc : NULL;
++	primary->state->fb = efb ? &efb->base : NULL;
++
++	if (mode)
++		crtc->state->adjusted_mode = *mode;
++}
++
 +void evdi_fake_compositor_connect(struct kunit *test, struct drm_device *device)
 +{
 +	struct kunit_resource *resource = kunit_find_named_resource(test, "fake_wayland");
 +	struct evdi_fake_compositor_data *compositor_data = resource->data;
 +	struct evdi_device *evdi = (struct evdi_device *)device->dev_private;
 +
++	fake_compositor_set_kms_state(device, compositor_data->efb,
++				      &compositor_data->mode);
++
 +	evdi_painter_set_scanout_buffer(evdi->painter, compositor_data->efb);
 +	evdi_painter_mode_changed_notify(evdi, &compositor_data->mode);
 +	evdi_painter_dpms_notify(evdi->painter, DRM_MODE_DPMS_ON);
 +}
 +
-+void evdi_fake_compositor_disconnect(__maybe_unused struct kunit *test, __maybe_unused struct drm_device *device)
++void evdi_fake_compositor_disconnect(__maybe_unused struct kunit *test, struct drm_device *device)
 +{
++	fake_compositor_set_kms_state(device, NULL, NULL);
 +}
 +
 diff --git a/drivers/custom/evdi/module/tests/evdi_fake_compositor.h b/drivers/custom/evdi/module/tests/evdi_fake_compositor.h
@@ -10768,13 +10938,13 @@ index 0000000..f8db226
 +
 diff --git a/drivers/custom/evdi/module/tests/evdi_test.c b/drivers/custom/evdi/module/tests/evdi_test.c
 new file mode 100644
-index 0000000..4fbe566
+index 0000000..9ab7124
 --- /dev/null
 +++ b/drivers/custom/evdi/module/tests/evdi_test.c
-@@ -0,0 +1,121 @@
+@@ -0,0 +1,130 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
-+ * Copyright (c) 2024 DisplayLink (UK) Ltd.
++ * Copyright (c) 2024 - 2026 DisplayLink (UK) Ltd.
 + *
 + * This file is subject to the terms and conditions of the GNU General Public
 + * License v2. See the file COPYING in the main directory of this archive for
@@ -10827,6 +10997,15 @@ index 0000000..4fbe566
 +
 +	if (base && base->hooks.painter_send_dpms)
 +		base->hooks.painter_send_dpms(mode);
++}
++
++void evdi_testhook_painter_send_mode_changed(const struct drm_display_mode *mode)
++{
++	struct kunit *test = kunit_get_current_test();
++	struct evdi_test_data *base = test ? (struct evdi_test_data *)test->priv : NULL;
++
++	if (base && base->hooks.painter_send_mode_changed)
++		base->hooks.painter_send_mode_changed(mode);
 +}
 +
 +void evdi_testhook_drm_device_destroyed(void)
@@ -10895,13 +11074,13 @@ index 0000000..4fbe566
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/custom/evdi/module/tests/evdi_test.h b/drivers/custom/evdi/module/tests/evdi_test.h
 new file mode 100644
-index 0000000..e33ecaf
+index 0000000..10ef35e
 --- /dev/null
 +++ b/drivers/custom/evdi/module/tests/evdi_test.h
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,56 @@
 +/* SPDX-License-Identifier: GPL-2.0-only
 + *
-+ * Copyright (c) 2024 DisplayLink (UK) Ltd.
++ * Copyright (c) 2024 - 2026 DisplayLink (UK) Ltd.
 + *
 + * This file is subject to the terms and conditions of the GNU General Public
 + * License v2. See the file COPYING in the main directory of this archive for
@@ -10923,14 +11102,18 @@ index 0000000..e33ecaf
 +
 +#include <linux/completion.h>
 +
++struct drm_display_mode;
++
 +/* evdi hooks for kunit tests */
 +void evdi_testhook_painter_vt_register(struct notifier_block *vt_notifier);
 +void evdi_testhook_painter_send_dpms(int mode);
++void evdi_testhook_painter_send_mode_changed(const struct drm_display_mode *mode);
 +void evdi_testhook_drm_device_destroyed(void);
 +
 +struct evdi_test_hooks {
 +	void (*painter_vt_register)(struct notifier_block *vt_notifier);
 +	void (*painter_send_dpms)(int mode);
++	void (*painter_send_mode_changed)(const struct drm_display_mode *mode);
 +	void (*drm_device_destroyed)(void);
 +};
 +
@@ -10951,6 +11134,148 @@ index 0000000..e33ecaf
 +#endif // CONFIG_DRM_EVDI_KUNIT_TEST
 +#endif // EVDI_TEST_H
 +
+diff --git a/drivers/custom/evdi/module/tests/test_evdi_hotplug.c b/drivers/custom/evdi/module/tests/test_evdi_hotplug.c
+new file mode 100644
+index 0000000..f11bd45
+--- /dev/null
++++ b/drivers/custom/evdi/module/tests/test_evdi_hotplug.c
+@@ -0,0 +1,136 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Copyright (c) 2026 DisplayLink (UK) Ltd.
++ *
++ * This file is subject to the terms and conditions of the GNU General Public
++ * License v2. See the file COPYING in the main directory of this archive for
++ * more details.
++ */
++
++
++#include <kunit/test.h>
++#include <kunit/test-bug.h>
++#include <kunit/device.h>
++#include "evdi_drm_drv.h"
++#include "tests/evdi_test.h"
++#include "tests/evdi_fake_user_client.h"
++#include "tests/evdi_fake_compositor.h"
++
++
++struct evdi_hotplug_test {
++	struct evdi_test_data base;
++	int dpms_mode;
++	int mode_changed_count;
++	int hdisplay;
++	int vdisplay;
++};
++#define to_evdi_hotplug_test(x) container_of(x, struct evdi_hotplug_test, base)
++
++static void testhook_painter_send_dpms(int mode)
++{
++	struct kunit *test = kunit_get_current_test();
++	struct evdi_hotplug_test *data = to_evdi_hotplug_test(test->priv);
++
++	data->dpms_mode = mode;
++}
++
++static void testhook_painter_send_mode_changed(const struct drm_display_mode *mode)
++{
++	struct kunit *test = kunit_get_current_test();
++	struct evdi_hotplug_test *data = to_evdi_hotplug_test(test->priv);
++
++	data->mode_changed_count++;
++	data->hdisplay = mode->hdisplay;
++	data->vdisplay = mode->vdisplay;
++}
++
++static int suite_test_hotplug_init(struct kunit *test)
++{
++	struct evdi_hotplug_test *data =
++		kunit_kzalloc(test, sizeof(struct evdi_hotplug_test), GFP_KERNEL);
++
++	evdi_test_data_init(test, &data->base);
++	data->base.hooks.painter_send_dpms = testhook_painter_send_dpms;
++	data->base.hooks.painter_send_mode_changed = testhook_painter_send_mode_changed;
++	data->base.dev = evdi_drm_device_create(data->base.parent);
++
++	evdi_fake_compositor_create(test);
++	evdi_fake_user_client_create(test);
++
++	evdi_fake_user_client_connect(test, data->base.dev);
++	evdi_fake_compositor_connect(test, data->base.dev);
++
++	return 0;
++}
++
++static void suite_test_hotplug_exit(struct kunit *test)
++{
++	struct evdi_hotplug_test *data = to_evdi_hotplug_test(test->priv);
++
++	evdi_fake_compositor_disconnect(test, data->base.dev);
++	evdi_fake_user_client_disconnect(test, data->base.dev);
++
++	if (data->base.dev) {
++		evdi_drm_device_remove(data->base.dev);
++		data->base.dev = NULL;
++	}
++
++	evdi_test_data_exit(test, &data->base);
++	kunit_kfree(test, test->priv);
++}
++
++static void test_evdi_painter_replays_mode_on_reconnect_without_modeset(struct kunit *test)
++{
++	struct evdi_hotplug_test *data = to_evdi_hotplug_test(test->priv);
++	struct evdi_device *evdi = (struct evdi_device *)data->base.dev->dev_private;
++	struct drm_clip_rect rect;
++
++	data->mode_changed_count = 0;
++	data->dpms_mode = DRM_MODE_DPMS_OFF;
++
++	/* Replug too quick for the compositor to tear the pipeline down. */
++	evdi_fake_user_client_disconnect(test, data->base.dev);
++	evdi_fake_user_client_connect(test, data->base.dev);
++
++	KUNIT_EXPECT_EQ(test, data->mode_changed_count, 1);
++	KUNIT_EXPECT_EQ(test, data->hdisplay, 640);
++	KUNIT_EXPECT_EQ(test, data->vdisplay, 480);
++	KUNIT_EXPECT_EQ(test, data->dpms_mode, DRM_MODE_DPMS_ON);
++	KUNIT_EXPECT_TRUE(test, evdi_painter_needs_full_modeset(evdi->painter));
++
++	rect = evdi_painter_framebuffer_size(evdi->painter);
++	KUNIT_EXPECT_EQ(test, rect.x2, 640);
++	KUNIT_EXPECT_EQ(test, rect.y2, 480);
++}
++
++static void test_evdi_painter_does_not_replay_mode_when_pipeline_was_torn_down(struct kunit *test)
++{
++	struct evdi_hotplug_test *data = to_evdi_hotplug_test(test->priv);
++	struct evdi_device *evdi = (struct evdi_device *)data->base.dev->dev_private;
++
++	data->mode_changed_count = 0;
++	data->dpms_mode = DRM_MODE_DPMS_OFF;
++
++	evdi_fake_compositor_disconnect(test, data->base.dev);
++	evdi_fake_user_client_disconnect(test, data->base.dev);
++	evdi_fake_user_client_connect(test, data->base.dev);
++
++	KUNIT_EXPECT_EQ(test, data->mode_changed_count, 0);
++	KUNIT_EXPECT_NE(test, data->dpms_mode, DRM_MODE_DPMS_ON);
++	KUNIT_EXPECT_TRUE(test, evdi_painter_needs_full_modeset(evdi->painter));
++}
++
++static struct kunit_case evdi_test_cases[] = {
++	KUNIT_CASE(test_evdi_painter_replays_mode_on_reconnect_without_modeset),
++	KUNIT_CASE(test_evdi_painter_does_not_replay_mode_when_pipeline_was_torn_down),
++	{}
++};
++
++static struct kunit_suite evdi_test_suite = {
++	.name = "drm_evdi_hotplug_tests",
++	.test_cases = evdi_test_cases,
++	.init = suite_test_hotplug_init,
++	.exit = suite_test_hotplug_exit,
++};
++
++kunit_test_suite(evdi_test_suite);
 diff --git a/drivers/custom/evdi/module/tests/test_evdi_vt_switch.c b/drivers/custom/evdi/module/tests/test_evdi_vt_switch.c
 new file mode 100644
 index 0000000..675325d
@@ -11135,7 +11460,7 @@ index 0000000..675325d
 +kunit_test_suite(evdi_test_suite);
 # ----------------------------------------
 # Module: fanatecff
-# Version: 136cb2d
+# Version: 0.3.2
 # ----------------------------------------
 diff --git a/drivers/custom/fanatecff/Kbuild b/drivers/custom/fanatecff/Kbuild
 new file mode 100644
@@ -11147,10 +11472,10 @@ index 0000000..dae85d0
 +hid-fanatec-y := hid-ftec.o hid-ftecff.o hid-ftecff-tuning.o hid-ftecff-wheel.o
 diff --git a/drivers/custom/fanatecff/Makefile b/drivers/custom/fanatecff/Makefile
 new file mode 100644
-index 0000000..834b2fa
+index 0000000..2b94951
 --- /dev/null
 +++ b/drivers/custom/fanatecff/Makefile
-@@ -0,0 +1,28 @@
+@@ -0,0 +1,30 @@
 +KVERSION ?= `uname -r`
 +KERNEL_SRC ?= /lib/modules/${KVERSION}/build
 +MODULEDIR ?= /lib/modules/${KVERSION}/kernel/drivers/hid
@@ -11170,13 +11495,15 @@ index 0000000..834b2fa
 +	@echo "====================================================="
 +	@mkdir -p ${MODULEDIR}
 +	@cp -v hid-fanatec.ko ${MODULEDIR}
-+	@cp -v fanatec.rules /etc/udev/rules.d/99-fanatec.rules
++	@rm -fv /etc/udev/rules.d/99-fanatec.rules
++	@cp -v 71-fanatec.rules /etc/udev/rules.d/71-fanatec.rules
 +	depmod
 +
 +uninstall:
 +	@echo -e "\n::\033[34m Uninstalling Fanatec kernel module/udev rule\033[0m"
 +	@echo "====================================================="
 +	@rm -fv ${MODULEDIR}/hid-fanatec.ko
++	@rm -fv /etc/udev/rules.d/71-fanatec.rules
 +	@rm -fv /etc/udev/rules.d/99-fanatec.rules
 +	depmod
 diff --git a/drivers/custom/fanatecff/hid-ftec-pid.h b/drivers/custom/fanatecff/hid-ftec-pid.h
@@ -11533,10 +11860,10 @@ index 0000000..9e887d6
 +
 diff --git a/drivers/custom/fanatecff/hid-ftec.c b/drivers/custom/fanatecff/hid-ftec.c
 new file mode 100644
-index 0000000..446a22c
+index 0000000..cdb58d1
 --- /dev/null
 +++ b/drivers/custom/fanatecff/hid-ftec.c
-@@ -0,0 +1,1297 @@
+@@ -0,0 +1,1418 @@
 +#include "hid-ftec.h"
 +
 +#include <linux/device.h>
@@ -11563,6 +11890,11 @@ index 0000000..446a22c
 +// use custom button mapping
 +bool custom_button_mapping = false;
 +module_param(custom_button_mapping, bool, 0);
++// repaint the SDK rev-limiter blink palette (yellow/red/blue) to all blue
++bool rev_shift_blue = true;
++module_param(rev_shift_blue, bool, 0644);
++MODULE_PARM_DESC(rev_shift_blue,
++		 "Rewrite the SDK rev-limiter blink-ON packet to all blue");
 +
 +#define DEBUG(...) pr_debug("ftec: " __VA_ARGS__)
 +
@@ -12333,6 +12665,97 @@ index 0000000..446a22c
 +	return count;
 +}
 +
++// Rev-LED protocol (report 255, 64 bytes): FF 01 00 + 13 row0 bytes +
++// 16 row1 bytes + 32 zero bytes. Row0/row1 hold BGR565 color pairs, one
++// per LED group (07E0 green, 07FF yellow, 001F red, F800 blue).
++#define FTEC_REV_REPORT_ID 255
++#define FTEC_REV_REPORT_SIZE 64
++#define FTEC_REV_CMD0 0x01
++#define FTEC_REV_CMD1 0x00
++
++/* The Fanatec SDK hardcodes LEDs 0-2 yellow, 3-5 red, 6-8 blue when the
++ * game switches all rev LEDs on, so the rev limiter blinks yellow/red/blue
++ * instead of all blue. Match that exact blink-ON packet and repaint all blue.
++ */
++static void ftec_fix_rev_shift_blink(u8 *buf, size_t count)
++{
++	static const u8 blink_on[12] = {
++		0x07, 0xff, 0x07, 0xff, 0x07, 0xff,
++		0x00, 0x1f, 0x00, 0x1f, 0x00, 0x1f,
++	};
++	int i;
++
++	if (!rev_shift_blue)
++		return;
++	if (count < 3 + sizeof(blink_on) || buf[0] != FTEC_REV_REPORT_ID ||
++	    buf[1] != FTEC_REV_CMD0 || buf[2] != FTEC_REV_CMD1)
++		return;
++	if (memcmp(&buf[3], blink_on, sizeof(blink_on)))
++		return;
++
++	for (i = 0; i < (int)sizeof(blink_on); i += 2) {
++		buf[3 + i] = 0xf8;
++		buf[3 + i + 1] = 0x00;
++	}
++}
++
++/* Send the newest mailbox entry; stale entries are coalesced. ff_send must
++ * not be a stack local: DMA-capable HCDs reject URBs with stack buffers.
++ */
++static void ftec_ff_work(struct work_struct *work)
++{
++	struct ftec_drv_data *drv_data =
++		container_of(work, struct ftec_drv_data, ff_work);
++	unsigned long flags;
++	size_t len;
++	int ret;
++
++	for (;;) {
++		spin_lock_irqsave(&drv_data->ff_lock, flags);
++		if (!drv_data->ff_slot_pending) {
++			spin_unlock_irqrestore(&drv_data->ff_lock, flags);
++			break;
++		}
++		len = drv_data->ff_slot_len;
++		memcpy(drv_data->ff_send, drv_data->ff_slot, len);
++		drv_data->ff_slot_pending = false;
++		spin_unlock_irqrestore(&drv_data->ff_lock, flags);
++
++		ret = hid_hw_output_report(drv_data->hid, drv_data->ff_send, len);
++		if (ret < 0)
++			hid_warn_ratelimited(drv_data->hid,
++					     "report-255 OUT failed: %d\n", ret);
++	}
++}
++
++/* Returns 0 when the packet was queued (caller must return count), <0 to
++ * fall back to a synchronous send.
++ */
++static int ftec_ff_submit_async(struct ftec_drv_data *drv_data, u8 *buf,
++				size_t count)
++{
++	unsigned long flags;
++
++	if (count > sizeof(drv_data->ff_slot) || !drv_data->ff_wq)
++		return -EINVAL;
++
++	spin_lock_irqsave(&drv_data->ff_lock, flags);
++	if (drv_data->ff_slot_pending)
++		drv_data->ff_stat_coalesced++;
++	memcpy(drv_data->ff_slot, buf, count);
++	drv_data->ff_slot_len = count;
++	drv_data->ff_slot_pending = true;
++	spin_unlock_irqrestore(&drv_data->ff_lock, flags);
++
++	/* queue_work() is a no-op when already queued/running; the worker
++	 * loop re-checks the mailbox, so nothing more to do either way */
++	queue_work(drv_data->ff_wq, &drv_data->ff_work);
++	if (drv_data->ff_stat_queued == 0)
++		hid_info(drv_data->hid, "report-255 OUT going async\n");
++	drv_data->ff_stat_queued++;
++	return 0;
++}
++
 +static int ftec_client_ll_raw_request(struct hid_device *hdev,
 +				      unsigned char reportnum, u8 *buf,
 +				      size_t count, unsigned char report_type,
@@ -12348,6 +12771,13 @@ index 0000000..446a22c
 +
 +	if (reportnum <= 2 || reportnum == 255) {
 +		// forward these reports directly to the device
++		if (reportnum == FTEC_REV_REPORT_ID)
++			ftec_fix_rev_shift_blink(buf, count);
++		if (reportnum == FTEC_REV_REPORT_ID &&
++		    !ftec_ff_submit_async(drv_data, buf, count))
++			return count;
++		if (reportnum == FTEC_REV_REPORT_ID)
++			drv_data->ff_stat_sync_fallback++;
 +		return hid_hw_output_report(drv_data->hid, buf, count);
 +	}
 +
@@ -12465,6 +12895,12 @@ index 0000000..446a22c
 +		return -ENOMEM;
 +	}
 +	memset(&drv_data->client, 0, sizeof(drv_data->client));
++	spin_lock_init(&drv_data->ff_lock);
++	INIT_WORK(&drv_data->ff_work, ftec_ff_work);
++	drv_data->ff_wq = alloc_ordered_workqueue("ftec_ff", 0);
++	if (!drv_data->ff_wq)
++		hid_warn(hdev,
++			 "ff workqueue alloc failed, report-255 stays synchronous\n");
 +	drv_data->quirks = id->driver_data;
 +	drv_data->min_range = 90;
 +	// technically max_range is 1080, but 1090 is used as 'auto'
@@ -12577,6 +13013,8 @@ index 0000000..446a22c
 +err_stop:
 +	hid_hw_stop(hdev);
 +err_free:
++	if (drv_data->ff_wq)
++		destroy_workqueue(drv_data->ff_wq);
 +	kfree(drv_data);
 +	return ret;
 +}
@@ -12593,6 +13031,16 @@ index 0000000..446a22c
 +	if (drv_data->quirks & FTEC_FF) {
 +		ftecff_remove(hdev);
 +	}
++
++	if (drv_data->ff_wq)
++		destroy_workqueue(drv_data->ff_wq);
++	if (drv_data->ff_stat_queued || drv_data->ff_stat_sync_fallback ||
++	    drv_data->ff_stat_coalesced)
++		hid_info(hdev,
++			 "report-255 OUT stats: deferred %lu, sync-fallback %lu, coalesced %lu\n",
++			 drv_data->ff_stat_queued,
++			 drv_data->ff_stat_sync_fallback,
++			 drv_data->ff_stat_coalesced);
 +
 +	if (drv_data->client.hdev) {
 +		hid_destroy_device(drv_data->client.hdev);
@@ -12753,10 +13201,10 @@ index 0000000..446a22c
 +	  .driver_data = FTEC_PEDALS },
 +	{ HID_USB_DEVICE(FANATEC_VENDOR_ID, PODIUM_WHEELBASE_DD1_DEVICE_ID),
 +	  .driver_data = FTEC_FF | FTEC_TUNING_MENU | FTEC_HIGHRES |
-+			 FTEC_EVENT_DRIVEN },
++			 FTEC_8BIT_COEFF | FTEC_EVENT_DRIVEN },
 +	{ HID_USB_DEVICE(FANATEC_VENDOR_ID, PODIUM_WHEELBASE_DD2_DEVICE_ID),
 +	  .driver_data = FTEC_FF | FTEC_TUNING_MENU | FTEC_HIGHRES |
-+			 FTEC_EVENT_DRIVEN },
++			 FTEC_8BIT_COEFF | FTEC_EVENT_DRIVEN },
 +	{ HID_USB_DEVICE(FANATEC_VENDOR_ID, CSL_DD_WHEELBASE_DEVICE_ID),
 +	  .driver_data = FTEC_FF | FTEC_TUNING_MENU | FTEC_HIGHRES |
 +			 FTEC_EVENT_DRIVEN },
@@ -12836,15 +13284,16 @@ index 0000000..446a22c
 +MODULE_DESCRIPTION("A driver for the Fanatec CSL Elite");
 diff --git a/drivers/custom/fanatecff/hid-ftec.h b/drivers/custom/fanatecff/hid-ftec.h
 new file mode 100644
-index 0000000..255e982
+index 0000000..3dde049
 --- /dev/null
 +++ b/drivers/custom/fanatecff/hid-ftec.h
-@@ -0,0 +1,268 @@
+@@ -0,0 +1,282 @@
 +#ifndef __HID_FTEC_H
 +#define __HID_FTEC_H
 +
 +#include <linux/module.h>
 +#include <linux/input.h>
++#include <linux/workqueue.h>
 +#if IS_REACHABLE(CONFIG_LEDS_CLASS)
 +#include <linux/leds.h>
 +#endif
@@ -12924,6 +13373,7 @@ index 0000000..255e982
 +#define FTEC_WHEELBASE_LEDS 0x004
 +#define FTEC_HIGHRES 0x008
 +#define FTEC_TUNING_MENU 0x010
++#define FTEC_8BIT_COEFF 0x020
 +#define FTEC_EVENT_DRIVEN 0x080
 +
 +// report sizes
@@ -13015,6 +13465,18 @@ index 0000000..255e982
 +	struct hid_device *hid;
 +	struct hid_report *report;
 +	struct ftec_drv_data_client client;
++	/* Deferred report-255 OUT path; writer swaps a single-slot mailbox. */
++	struct workqueue_struct *ff_wq;
++	struct work_struct ff_work;
++	spinlock_t ff_lock; /* protects ff_slot/ff_slot_len/ff_slot_pending */
++	u8 ff_slot[64];
++	size_t ff_slot_len;
++	bool ff_slot_pending;
++	/* Must not be a stack buffer (rejected by DMA-capable HCDs). */
++	u8 ff_send[64];
++	unsigned long ff_stat_queued;
++	unsigned long ff_stat_sync_fallback;
++	unsigned long ff_stat_coalesced;
 +	struct ftecff_slot slots[5];
 +	struct ftecff_effect_state states[FTECFF_MAX_EFFECTS];
 +	int effects_used;
@@ -13110,10 +13572,10 @@ index 0000000..255e982
 +#endif
 diff --git a/drivers/custom/fanatecff/hid-ftecff-tuning.c b/drivers/custom/fanatecff/hid-ftecff-tuning.c
 new file mode 100644
-index 0000000..c0ad965
+index 0000000..69fbd68
 --- /dev/null
 +++ b/drivers/custom/fanatecff/hid-ftecff-tuning.c
-@@ -0,0 +1,470 @@
+@@ -0,0 +1,503 @@
 +#include <linux/module.h>
 +#include <linux/hid.h>
 +
@@ -13394,6 +13856,30 @@ index 0000000..c0ad965
 +	return _ftec_tuning_store(dev, id, buf, count);
 +}
 +
++static ssize_t ftec_tuning_center_calibration(struct device *dev,
++				 struct device_attribute *attr, const char *buf,
++				 size_t count)
++{
++	struct hid_device *hid = to_hid_device(dev->parent);
++	u8 *buffer = kcalloc(FTEC_TUNING_REPORT_SIZE, sizeof(u8), GFP_KERNEL);
++	int ret;
++
++	if (!buffer)
++		return -ENOMEM;
++
++	// center calibration
++	buffer[0] = 0x01;
++	buffer[1] = 0xf9;
++	buffer[2] = 0x05;
++
++	ret = hid_hw_output_report(hid, buffer, FTEC_TUNING_REPORT_SIZE);
++	kfree(buffer);
++
++	return count;
++}
++
++static DEVICE_ATTR(CENTER, S_IWUSR | S_IWGRP, NULL, ftec_tuning_center_calibration);
++
 +static ssize_t ftec_tuning_reset(struct device *dev,
 +				 struct device_attribute *attr, const char *buf,
 +				 size_t count)
@@ -13402,12 +13888,16 @@ index 0000000..c0ad965
 +	u8 *buffer = kcalloc(FTEC_TUNING_REPORT_SIZE, sizeof(u8), GFP_KERNEL);
 +	int ret;
 +
++	if (!buffer)
++		return -ENOMEM;
++
 +	// request current values
 +	buffer[0] = 0xff;
 +	buffer[1] = 0x03;
 +	buffer[2] = 0x04;
 +
 +	ret = hid_hw_output_report(hid, buffer, FTEC_TUNING_REPORT_SIZE);
++	kfree(buffer);
 +
 +	return count;
 +}
@@ -13449,11 +13939,14 @@ index 0000000..c0ad965
 +		if (advanced_mode != drv_data->tuning.advanced_mode) {
 +			u8 *buffer = kcalloc(FTEC_TUNING_REPORT_SIZE,
 +					     sizeof(u8), GFP_KERNEL);
++			if (!buffer)
++				return -ENOMEM;
 +			buffer[0] = 0xff;
 +			buffer[1] = 0x03;
 +			buffer[2] = 0x06;
 +			(void)hid_hw_output_report(hid, buffer,
 +						   FTEC_TUNING_REPORT_SIZE);
++			kfree(buffer);
 +		}
 +	}
 +	return count;
@@ -13489,6 +13982,7 @@ index 0000000..c0ad965
 +
 +	CREATE_SYSFS_FILE(advanced_mode)
 +
++	CREATE_SYSFS_FILE(CENTER)
 +	CREATE_SYSFS_FILE(RESET)
 +	CREATE_SYSFS_FILE(SLOT)
 +	CREATE_SYSFS_FILE(SEN)
@@ -13545,6 +14039,7 @@ index 0000000..c0ad965
 +
 +	REMOVE_SYSFS_FILE(advanced_mode)
 +
++	REMOVE_SYSFS_FILE(CENTER)
 +	REMOVE_SYSFS_FILE(RESET)
 +	REMOVE_SYSFS_FILE(SLOT)
 +	REMOVE_SYSFS_FILE(SEN)
@@ -14043,10 +14538,10 @@ index 0000000..a6b886d
 +}
 diff --git a/drivers/custom/fanatecff/hid-ftecff.c b/drivers/custom/fanatecff/hid-ftecff.c
 new file mode 100644
-index 0000000..baffc6b
+index 0000000..67993c7
 --- /dev/null
 +++ b/drivers/custom/fanatecff/hid-ftecff.c
-@@ -0,0 +1,1593 @@
+@@ -0,0 +1,1588 @@
 +#include <linux/module.h>
 +#include <linux/device.h>
 +#include <linux/hid.h>
@@ -14087,10 +14582,6 @@ index 0000000..baffc6b
 +	"Bitmask for raw event logging (bit 0: wheel report, bit 1: tuning report)");
 +#define DEBUG_RAW_EVENT_WHEEL_REPORT 0
 +#define DEBUG_RAW_EVENT_TUNING_REPORT 1
-+
-+// parameter to enable 8bit damper/inertia/friction coefficients
-+int enable_highres_dynamic_effects = 0;
-+module_param(enable_highres_dynamic_effects, int, 0);
 +
 +#define DEFAULT_TIMER_PERIOD 2
 +
@@ -14717,7 +15208,7 @@ index 0000000..baffc6b
 +
 +static void ftecff_update_slot(struct ftecff_slot *slot,
 +			       struct ftecff_effect_parameters *parameters,
-+			       const bool highres)
++			       const bool highres, const bool coeff8bit)
 +{
 +	u8 original_cmd[7];
 +	unsigned short i;
@@ -14757,7 +15248,8 @@ index 0000000..baffc6b
 +					   ((x) > 0x7fff ? 0x7fff : (x))))
 +#define TRANSLATE_FORCE(x, bits) ((CLAMP_VALUE_S16(x) + 0x8000) >> (16 - bits))
 +#define SCALE_VALUE_U16(x, bits) (CLAMP_VALUE_U16(x) >> (16 - bits))
-+#define SCALE_COEFF(x, bits) SCALE_VALUE_U16(abs(x) * 2, bits)
++#define SCALE_COEFF(x, bits) \
++	DIV_ROUND_CLOSEST(min(abs(x), 0x7fff) * ((1 << (bits)) - 1), 0x7fff)
 +
 +	switch (slot->effect_type) {
 +	case FF_CONSTANT:
@@ -14780,26 +15272,22 @@ index 0000000..baffc6b
 +		slot->current_cmd[3] = d2 >> 3;
 +		slot->current_cmd[4] = (SCALE_COEFF(parameters->k2, 4) << 4) +
 +				       SCALE_COEFF(parameters->k1, 4);
++		slot->current_cmd[5] = (s2 << 4) | s1;
 +		slot->current_cmd[6] = SCALE_VALUE_U16(parameters->clip, 8);
 +		break;
 +	case FF_DAMPER:
 +	case FF_INERTIA:
 +	case FF_FRICTION:
-+		// On DD1, the legacy 4-bit coeff (max 0x0f) was too weak to feel; an
-+		// 8-bit coeff in byte 2/4 produces clear resistance. Non-zero byte 3/5
-+		// caused oscillation instead of damping, so keep them zero. Applied to
-+		// highres bases; other models untested.
-+		if (enable_highres_dynamic_effects) {
++		if (coeff8bit) {
 +			slot->current_cmd[2] = SCALE_COEFF(parameters->k1, 8);
 +			slot->current_cmd[4] = SCALE_COEFF(parameters->k2, 8);
-+			slot->current_cmd[6] =
-+				SCALE_VALUE_U16(parameters->clip, 8);
 +		} else {
 +			slot->current_cmd[2] = SCALE_COEFF(parameters->k1, 4);
 +			slot->current_cmd[4] = SCALE_COEFF(parameters->k2, 4);
-+			slot->current_cmd[6] =
-+				SCALE_VALUE_U16(parameters->clip, 8);
 +		}
++		slot->current_cmd[3] = parameters->k1 < 0;
++		slot->current_cmd[5] = parameters->k2 < 0;
++		slot->current_cmd[6] = SCALE_VALUE_U16(parameters->clip, 8);
 +		break;
 +	}
 +
@@ -15025,7 +15513,8 @@ index 0000000..baffc6b
 +	for (i = 0; i < 5; i++) {
 +		slot = &drv_data->slots[i];
 +		ftecff_update_slot(slot, &parameters[i],
-+				   drv_data->quirks & FTEC_HIGHRES);
++				   drv_data->quirks & FTEC_HIGHRES,
++				   drv_data->quirks & FTEC_8BIT_COEFF);
 +		if (slot->is_updated) {
 +			ftecff_send_cmd(drv_data, slot->current_cmd);
 +			slot->is_updated = 0;
@@ -15088,7 +15577,8 @@ index 0000000..baffc6b
 +	for (i = 0; i < 5; i++) {
 +		drv_data->slots[i].id = i;
 +		ftecff_update_slot(&drv_data->slots[i], &parameters,
-+				   drv_data->quirks & FTEC_HIGHRES);
++				   drv_data->quirks & FTEC_HIGHRES,
++				   drv_data->quirks & FTEC_8BIT_COEFF);
 +		ftecff_send_cmd(drv_data, drv_data->slots[i].current_cmd);
 +		drv_data->slots[i].is_updated = 0;
 +	}
@@ -15642,7 +16132,7 @@ index 0000000..baffc6b
 +}
 # ----------------------------------------
 # Module: hid-tmff2
-# Version: 7a1274d
+# Version: de19c2c
 # ----------------------------------------
 diff --git a/drivers/custom/hid-tmff2/Kbuild b/drivers/custom/hid-tmff2/Kbuild
 new file mode 100644
@@ -25276,15 +25766,22 @@ index 0000000..8620408
 +
 # ----------------------------------------
 # Module: razer
-# Version: 477f4d6d
+# Version: d2ef6275
 # ----------------------------------------
 diff --git a/drivers/custom/razer/driver/Makefile b/drivers/custom/razer/driver/Makefile
 new file mode 100644
-index 00000000..9dbf3fe8
+index 00000000..6eb24b98
 --- /dev/null
 +++ b/drivers/custom/razer/driver/Makefile
-@@ -0,0 +1,8 @@
+@@ -0,0 +1,15 @@
 +# SPDX-License-Identifier: GPL-2.0-or-later
++
++# Whether hid_report_raw_event() takes 6 parameters compared to the original 5 parameters.
++# See "HID: pass the buffer size to hid_report_raw_event"
++HAS_HID_BUFSIZE := $(shell grep -q 'size_t bufsize' $(srctree)/include/linux/hid.h && echo y || echo n)
++ifeq ($(HAS_HID_BUFSIZE),y)
++    ccflags-y += -DLINUX_HID_REPORT_RAW_EVENT_WITH_BUFFER_SIZE
++endif
 +
 +obj-m := razerkbd.o razermouse.o razerkraken.o razeraccessory.o
 +
@@ -25330,10 +25827,10 @@ index 00000000..04967c39
 +#endif
 diff --git a/drivers/custom/razer/driver/compat.h b/drivers/custom/razer/driver/compat.h
 new file mode 100644
-index 00000000..74bd7220
+index 00000000..2bc10273
 --- /dev/null
 +++ b/drivers/custom/razer/driver/compat.h
-@@ -0,0 +1,77 @@
+@@ -0,0 +1,83 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +
 +#include <linux/version.h>
@@ -25376,6 +25873,12 @@ index 00000000..74bd7220
 +#define REL_HWHEEL_HI_RES 0x0c
 +#endif
 +
++/* hid_is_usb() was added in Linux 5.16, and to some stable kernels before.
++ * See also https://git.kernel.org/torvalds/c/f83baa0 */
++#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 16, 0)
++#define hid_is_usb(hdev) ((hdev)->ll_driver == &usb_hid_driver)
++#endif
++
 +#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 10, 0)
 +__printf(2, 3)
 +int sysfs_emit(char *buf, const char *fmt, ...);
@@ -25413,10 +25916,10 @@ index 00000000..74bd7220
 +#endif
 diff --git a/drivers/custom/razer/driver/razeraccessory_driver.c b/drivers/custom/razer/driver/razeraccessory_driver.c
 new file mode 100644
-index 00000000..e38d7b92
+index 00000000..ecb7c6ed
 --- /dev/null
 +++ b/drivers/custom/razer/driver/razeraccessory_driver.c
-@@ -0,0 +1,3075 @@
+@@ -0,0 +1,3185 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * Copyright (c) 2015 Terri Cain <terri@dolphincorp.co.uk>
@@ -25455,6 +25958,10 @@ index 00000000..e38d7b92
 +    case USB_DEVICE_ID_RAZER_MOUSE_DOCK:
 +    case USB_DEVICE_ID_RAZER_THUNDERBOLT_4_DOCK_CHROMA:
 +        return razer_get_usb_response(hdev, 0x00, request, 0x00, response, RAZER_NEW_DEVICE_WAIT_US);
++        break;
++
++    case USB_DEVICE_ID_RAZER_MOUSE_DOCK_V2_PRO:
++        return razer_get_usb_response(hdev, 0x03, request, 0x03, response, RAZER_NEW_DEVICE_WAIT_US);
 +        break;
 +
 +    default:
@@ -25649,12 +26156,20 @@ index 00000000..e38d7b92
 +        device_type = "Razer Mouse Dock Pro";
 +        break;
 +
++    case USB_DEVICE_ID_RAZER_MOUSE_DOCK_V2_PRO:
++        device_type = "Razer Mouse Dock V2 Pro";
++        break;
++
 +    case USB_DEVICE_ID_RAZER_THUNDERBOLT_4_DOCK_CHROMA:
 +        device_type = "Razer Thunderbolt 4 Dock Chroma";
 +        break;
 +
 +    case USB_DEVICE_ID_RAZER_RAPTOR_27:
 +        device_type = "Razer Raptor 27";
++        break;
++
++    case USB_DEVICE_ID_RAZER_RAPTOR_27_165HZ:
++        device_type = "Razer Raptor 27 (165Hz)";
 +        break;
 +
 +    case USB_DEVICE_ID_RAZER_CHROMA_ADDRESSABLE_RGB_CONTROLLER:
@@ -25743,6 +26258,7 @@ index 00000000..e38d7b92
 +    case USB_DEVICE_ID_RAZER_BASE_STATION_V2_CHROMA:
 +    case USB_DEVICE_ID_RAZER_THUNDERBOLT_4_DOCK_CHROMA:
 +    case USB_DEVICE_ID_RAZER_RAPTOR_27:
++    case USB_DEVICE_ID_RAZER_RAPTOR_27_165HZ:
 +    case USB_DEVICE_ID_RAZER_CORE_X_CHROMA:
 +    case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA:
 +    case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA_V2:
@@ -25766,6 +26282,11 @@ index 00000000..e38d7b92
 +        err = razer_set_device_mode(device, 0x00, 0x00);
 +        if (err)
 +            return err;
++        request = razer_chroma_extended_matrix_effect_spectrum(VARSTORE, ZERO_LED);
++        request.transaction_id.id = 0xFF;
++        break;
++
++    case USB_DEVICE_ID_RAZER_MOUSE_DOCK_V2_PRO:
 +        request = razer_chroma_extended_matrix_effect_spectrum(VARSTORE, ZERO_LED);
 +        request.transaction_id.id = 0xFF;
 +        break;
@@ -25920,6 +26441,7 @@ index 00000000..e38d7b92
 +    case USB_DEVICE_ID_RAZER_BASE_STATION_V2_CHROMA:
 +    case USB_DEVICE_ID_RAZER_THUNDERBOLT_4_DOCK_CHROMA:
 +    case USB_DEVICE_ID_RAZER_RAPTOR_27:
++    case USB_DEVICE_ID_RAZER_RAPTOR_27_165HZ:
 +    case USB_DEVICE_ID_RAZER_CORE_X_CHROMA:
 +    case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA:
 +    case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA_V2:
@@ -25943,6 +26465,11 @@ index 00000000..e38d7b92
 +        err = razer_set_device_mode(device, 0x00, 0x00);
 +        if (err)
 +            return err;
++        request = razer_chroma_extended_matrix_effect_none(VARSTORE, ZERO_LED);
++        request.transaction_id.id = 0xFF;
++        break;
++
++    case USB_DEVICE_ID_RAZER_MOUSE_DOCK_V2_PRO:
 +        request = razer_chroma_extended_matrix_effect_none(VARSTORE, ZERO_LED);
 +        request.transaction_id.id = 0xFF;
 +        break;
@@ -26038,6 +26565,7 @@ index 00000000..e38d7b92
 +    case USB_DEVICE_ID_RAZER_THUNDERBOLT_4_DOCK_CHROMA:
 +    case USB_DEVICE_ID_RAZER_CHARGING_PAD_CHROMA:
 +    case USB_DEVICE_ID_RAZER_RAPTOR_27:
++    case USB_DEVICE_ID_RAZER_RAPTOR_27_165HZ:
 +    case USB_DEVICE_ID_RAZER_CORE_X_CHROMA:
 +    case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA:
 +    case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA_V2:
@@ -26048,6 +26576,7 @@ index 00000000..e38d7b92
 +        break;
 +
 +    case USB_DEVICE_ID_RAZER_MOUSE_DOCK_PRO:
++    case USB_DEVICE_ID_RAZER_MOUSE_DOCK_V2_PRO:
 +        request = razer_chroma_extended_matrix_effect_custom_frame();
 +        request.transaction_id.id = 0xFF;
 +        break;
@@ -26111,6 +26640,7 @@ index 00000000..e38d7b92
 +    case USB_DEVICE_ID_RAZER_BASE_STATION_V2_CHROMA:
 +    case USB_DEVICE_ID_RAZER_THUNDERBOLT_4_DOCK_CHROMA:
 +    case USB_DEVICE_ID_RAZER_RAPTOR_27:
++    case USB_DEVICE_ID_RAZER_RAPTOR_27_165HZ:
 +    case USB_DEVICE_ID_RAZER_CORE_X_CHROMA:
 +    case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA:
 +    case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA_V2:
@@ -26187,6 +26717,11 @@ index 00000000..e38d7b92
 +        request.transaction_id.id = 0xFF;
 +        break;
 +
++    case USB_DEVICE_ID_RAZER_MOUSE_DOCK_V2_PRO:
++        request = razer_chroma_extended_matrix_effect_static(VARSTORE, ZERO_LED, (struct razer_rgb*) & buf[0]);
++        request.transaction_id.id = 0xFF;
++        break;
++
 +    default:
 +        dev_warn(dev, "razeraccessory: Unknown device\n");
 +        break;
@@ -26243,6 +26778,7 @@ index 00000000..e38d7b92
 +    case USB_DEVICE_ID_RAZER_MOUSE_BUNGEE_V3_CHROMA:
 +    case USB_DEVICE_ID_RAZER_BASE_STATION_V2_CHROMA:
 +    case USB_DEVICE_ID_RAZER_RAPTOR_27:
++    case USB_DEVICE_ID_RAZER_RAPTOR_27_165HZ:
 +    case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA:
 +    case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA_V2:
 +    case USB_DEVICE_ID_RAZER_LIANLI_O11_DYNAMIC:
@@ -26270,6 +26806,13 @@ index 00000000..e38d7b92
 +            request.transaction_id.id = 0x1F;
 +        }
 +
++        break;
++
++    case USB_DEVICE_ID_RAZER_MOUSE_DOCK_V2_PRO:
++        // Direction values are flipped like prior mouse dock pro
++        direction ^= ((1<<0) | (1<<1));
++        request = razer_chroma_extended_matrix_effect_wave(VARSTORE, ZERO_LED, direction);
++        request.transaction_id.id = 0xFF;
 +        break;
 +
 +    default:
@@ -26331,6 +26874,7 @@ index 00000000..e38d7b92
 +    case USB_DEVICE_ID_RAZER_BASE_STATION_V2_CHROMA:
 +    case USB_DEVICE_ID_RAZER_THUNDERBOLT_4_DOCK_CHROMA:
 +    case USB_DEVICE_ID_RAZER_RAPTOR_27:
++    case USB_DEVICE_ID_RAZER_RAPTOR_27_165HZ:
 +    case USB_DEVICE_ID_RAZER_CORE_X_CHROMA:
 +    case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA:
 +    case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA_V2:
@@ -26378,6 +26922,23 @@ index 00000000..e38d7b92
 +        err = razer_set_device_mode(device, 0x00, 0x00);
 +        if (err)
 +            return err;
++        switch(count) {
++        case 3: // Single colour mode
++            request = razer_chroma_extended_matrix_effect_breathing_single(VARSTORE, ZERO_LED, (struct razer_rgb *)&buf[0]);
++            break;
++
++        case 6: // Dual colour mode
++            request = razer_chroma_extended_matrix_effect_breathing_dual(VARSTORE, ZERO_LED, (struct razer_rgb *)&buf[0], (struct razer_rgb *)&buf[3]);
++            break;
++
++        default: // "Random" colour mode
++            request = razer_chroma_extended_matrix_effect_breathing_random(VARSTORE, ZERO_LED);
++            break;
++        }
++        request.transaction_id.id = 0xFF;
++        break;
++
++    case USB_DEVICE_ID_RAZER_MOUSE_DOCK_V2_PRO:
 +        switch(count) {
 +        case 3: // Single colour mode
 +            request = razer_chroma_extended_matrix_effect_breathing_single(VARSTORE, ZERO_LED, (struct razer_rgb *)&buf[0]);
@@ -26545,6 +27106,7 @@ index 00000000..e38d7b92
 +        case USB_DEVICE_ID_RAZER_BASE_STATION_V2_CHROMA:
 +        case USB_DEVICE_ID_RAZER_THUNDERBOLT_4_DOCK_CHROMA:
 +        case USB_DEVICE_ID_RAZER_RAPTOR_27:
++        case USB_DEVICE_ID_RAZER_RAPTOR_27_165HZ:
 +        case USB_DEVICE_ID_RAZER_CORE_X_CHROMA:
 +        case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA:
 +        case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA_V2:
@@ -26568,6 +27130,11 @@ index 00000000..e38d7b92
 +            err = razer_set_device_mode(device, 0x03, 0x00);
 +            if (err)
 +                return err;
++            request = razer_chroma_extended_matrix_set_custom_frame2(row_id, start_col, stop_col, (unsigned char*)&buf[offset], 0);
++            request.transaction_id.id = 0xFF;
++            break;
++
++        case USB_DEVICE_ID_RAZER_MOUSE_DOCK_V2_PRO:
 +            request = razer_chroma_extended_matrix_set_custom_frame2(row_id, start_col, stop_col, (unsigned char*)&buf[offset], 0);
 +            request.transaction_id.id = 0xFF;
 +            break;
@@ -26632,6 +27199,7 @@ index 00000000..e38d7b92
 +    case USB_DEVICE_ID_RAZER_MOUSE_DOCK:
 +    case USB_DEVICE_ID_RAZER_CHROMA_ADDRESSABLE_RGB_CONTROLLER:
 +    case USB_DEVICE_ID_RAZER_MOUSE_DOCK_PRO:
++    case USB_DEVICE_ID_RAZER_MOUSE_DOCK_V2_PRO:
 +        request.transaction_id.id = 0xFF;
 +        err = razer_send_payload(device, &request, &response);
 +        if (err)
@@ -26646,6 +27214,7 @@ index 00000000..e38d7b92
 +    case USB_DEVICE_ID_RAZER_THUNDERBOLT_4_DOCK_CHROMA:
 +    case USB_DEVICE_ID_RAZER_CHARGING_PAD_CHROMA:
 +    case USB_DEVICE_ID_RAZER_RAPTOR_27:
++    case USB_DEVICE_ID_RAZER_RAPTOR_27_165HZ:
 +    case USB_DEVICE_ID_RAZER_CORE_X_CHROMA:
 +    case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA:
 +    case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA_V2:
@@ -26711,11 +27280,13 @@ index 00000000..e38d7b92
 +    case USB_DEVICE_ID_RAZER_CHROMA_BASE:
 +    case USB_DEVICE_ID_RAZER_CHROMA_HDK:
 +    case USB_DEVICE_ID_RAZER_RAPTOR_27:
++    case USB_DEVICE_ID_RAZER_RAPTOR_27_165HZ:
 +    case USB_DEVICE_ID_RAZER_CHROMA_ADDRESSABLE_RGB_CONTROLLER:
 +        request.transaction_id.id = 0x3F;
 +        break;
 +
 +    case USB_DEVICE_ID_RAZER_MOUSE_DOCK_PRO:
++    case USB_DEVICE_ID_RAZER_MOUSE_DOCK_V2_PRO:
 +        request.transaction_id.id = 0xFF;
 +        break;
 +
@@ -26778,6 +27349,7 @@ index 00000000..e38d7b92
 +    case USB_DEVICE_ID_RAZER_CHROMA_BASE:
 +    case USB_DEVICE_ID_RAZER_CHROMA_HDK:
 +    case USB_DEVICE_ID_RAZER_RAPTOR_27:
++    case USB_DEVICE_ID_RAZER_RAPTOR_27_165HZ:
 +    case USB_DEVICE_ID_RAZER_CHROMA_ADDRESSABLE_RGB_CONTROLLER:
 +        request.transaction_id.id = 0xFF;
 +        break;
@@ -26855,6 +27427,7 @@ index 00000000..e38d7b92
 +    case USB_DEVICE_ID_RAZER_CHROMA_BASE:
 +    case USB_DEVICE_ID_RAZER_CHROMA_HDK:
 +    case USB_DEVICE_ID_RAZER_RAPTOR_27:
++    case USB_DEVICE_ID_RAZER_RAPTOR_27_165HZ:
 +    case USB_DEVICE_ID_RAZER_CHROMA_ADDRESSABLE_RGB_CONTROLLER:
 +        request.transaction_id.id = 0xFF;
 +        break;
@@ -26916,6 +27489,7 @@ index 00000000..e38d7b92
 +    case USB_DEVICE_ID_RAZER_THUNDERBOLT_4_DOCK_CHROMA:
 +    case USB_DEVICE_ID_RAZER_CHARGING_PAD_CHROMA:
 +    case USB_DEVICE_ID_RAZER_RAPTOR_27:
++    case USB_DEVICE_ID_RAZER_RAPTOR_27_165HZ:
 +    case USB_DEVICE_ID_RAZER_CORE_X_CHROMA:
 +    case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA:
 +    case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA_V2:
@@ -26927,6 +27501,7 @@ index 00000000..e38d7b92
 +        break;
 +
 +    case USB_DEVICE_ID_RAZER_MOUSE_DOCK_PRO:
++    case USB_DEVICE_ID_RAZER_MOUSE_DOCK_V2_PRO:
 +        request = razer_chroma_extended_matrix_brightness(VARSTORE, ZERO_LED, brightness);
 +        request.transaction_id.id = 0xFF;
 +        device->saved_brightness = brightness;
@@ -27026,6 +27601,7 @@ index 00000000..e38d7b92
 +    case USB_DEVICE_ID_RAZER_MOUSE_DOCK:
 +    case USB_DEVICE_ID_RAZER_MOUSE_DOCK_PRO:
 +    case USB_DEVICE_ID_RAZER_RAPTOR_27:
++    case USB_DEVICE_ID_RAZER_RAPTOR_27_165HZ:
 +    case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA_V2:
 +        brightness = device->saved_brightness;
 +        break;
@@ -27041,6 +27617,15 @@ index 00000000..e38d7b92
 +            sum += response.arguments[2];
 +        }
 +        brightness = sum / 6;
++        break;
++
++    case USB_DEVICE_ID_RAZER_MOUSE_DOCK_V2_PRO:
++        request = razer_chroma_extended_matrix_get_brightness(VARSTORE, DOCKED_LED);
++        request.transaction_id.id = 0xFF;
++        err = razer_send_payload(device, &request, &response);
++        if (err)
++            return err;
++        brightness = response.arguments[2];
 +        break;
 +
 +    case USB_DEVICE_ID_RAZER_CORE:
@@ -27924,8 +28509,14 @@ index 00000000..e38d7b92
 + */
 +static bool razer_accessory_match(struct hid_device *hdev, bool ignore_special_driver)
 +{
-+    struct usb_interface *intf = to_usb_interface(hdev->dev.parent);
-+    struct usb_device *usb_dev = interface_to_usbdev(intf);
++    struct usb_interface *intf;
++    struct usb_device *usb_dev;
++
++    if (!hid_is_usb(hdev))
++        return false;
++
++    intf = to_usb_interface(hdev->dev.parent);
++    usb_dev = interface_to_usbdev(intf);
 +
 +    switch (usb_dev->descriptor.idProduct) {
 +    case USB_DEVICE_ID_RAZER_FIREFLY_V2:
@@ -27936,6 +28527,7 @@ index 00000000..e38d7b92
 +    case USB_DEVICE_ID_RAZER_BASE_STATION_V2_CHROMA:
 +    case USB_DEVICE_ID_RAZER_CHARGING_PAD_CHROMA:
 +    case USB_DEVICE_ID_RAZER_MOUSE_DOCK_PRO:
++    case USB_DEVICE_ID_RAZER_MOUSE_DOCK_V2_PRO:
 +    case USB_DEVICE_ID_RAZER_CHROMA_ADDRESSABLE_RGB_CONTROLLER:
 +    case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA_V2:
 +    case USB_DEVICE_ID_RAZER_LIANLI_O11_DYNAMIC:
@@ -27956,10 +28548,16 @@ index 00000000..e38d7b92
 +{
 +    int retval = 0;
 +    unsigned char expected_protocol = USB_INTERFACE_PROTOCOL_MOUSE;
-+    struct usb_interface *intf = to_usb_interface(hdev->dev.parent);
-+    struct usb_device *usb_dev = interface_to_usbdev(intf);
++    struct usb_interface *intf;
++    struct usb_device *usb_dev;
 +    struct razer_accessory_device *dev = NULL;
 +    int err;
++
++    if (!hid_is_usb(hdev))
++        return -ENODEV;
++
++    intf = to_usb_interface(hdev->dev.parent);
++    usb_dev = interface_to_usbdev(intf);
 +
 +    dev = kzalloc_obj(*dev);
 +    if(dev == NULL) {
@@ -27979,6 +28577,7 @@ index 00000000..e38d7b92
 +    case USB_DEVICE_ID_RAZER_THUNDERBOLT_4_DOCK_CHROMA:
 +    case USB_DEVICE_ID_RAZER_CHARGING_PAD_CHROMA:
 +    case USB_DEVICE_ID_RAZER_RAPTOR_27:
++    case USB_DEVICE_ID_RAZER_RAPTOR_27_165HZ:
 +    case USB_DEVICE_ID_RAZER_CHROMA_ADDRESSABLE_RGB_CONTROLLER:
 +        expected_protocol = 0;
 +        break;
@@ -27993,6 +28592,7 @@ index 00000000..e38d7b92
 +    case USB_DEVICE_ID_RAZER_CHROMA_HDK:
 +    case USB_DEVICE_ID_RAZER_CHROMA_BASE:
 +    case USB_DEVICE_ID_RAZER_MOUSE_DOCK:
++    case USB_DEVICE_ID_RAZER_MOUSE_DOCK_V2_PRO:
 +    case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA_V2:
 +    case USB_DEVICE_ID_RAZER_STRIDER_CHROMA:
 +    case USB_DEVICE_ID_RAZER_MOUSE_DOCK_PRO:
@@ -28087,7 +28687,9 @@ index 00000000..e38d7b92
 +        case USB_DEVICE_ID_RAZER_CHARGING_PAD_CHROMA:
 +        case USB_DEVICE_ID_RAZER_MOUSE_DOCK:
 +        case USB_DEVICE_ID_RAZER_MOUSE_DOCK_PRO:
++        case USB_DEVICE_ID_RAZER_MOUSE_DOCK_V2_PRO:
 +        case USB_DEVICE_ID_RAZER_RAPTOR_27:
++        case USB_DEVICE_ID_RAZER_RAPTOR_27_165HZ:
 +        case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA:
 +        case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA_V2:
 +        case USB_DEVICE_ID_RAZER_LIANLI_O11_DYNAMIC:
@@ -28115,7 +28717,9 @@ index 00000000..e38d7b92
 +        case USB_DEVICE_ID_RAZER_THUNDERBOLT_4_DOCK_CHROMA:
 +        case USB_DEVICE_ID_RAZER_CHARGING_PAD_CHROMA:
 +        case USB_DEVICE_ID_RAZER_MOUSE_DOCK_PRO:
++        case USB_DEVICE_ID_RAZER_MOUSE_DOCK_V2_PRO:
 +        case USB_DEVICE_ID_RAZER_RAPTOR_27:
++        case USB_DEVICE_ID_RAZER_RAPTOR_27_165HZ:
 +        case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA:
 +        case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA_V2:
 +        case USB_DEVICE_ID_RAZER_LIANLI_O11_DYNAMIC:
@@ -28179,6 +28783,7 @@ index 00000000..e38d7b92
 +        // Needs to be in "Normal" mode for idle effects to function properly
 +        case USB_DEVICE_ID_RAZER_CHARGING_PAD_CHROMA:
 +        case USB_DEVICE_ID_RAZER_MOUSE_DOCK_PRO:
++        case USB_DEVICE_ID_RAZER_MOUSE_DOCK_V2_PRO:
 +            break;
 +
 +        default:
@@ -28234,6 +28839,7 @@ index 00000000..e38d7b92
 +    case USB_DEVICE_ID_RAZER_THUNDERBOLT_4_DOCK_CHROMA:
 +    case USB_DEVICE_ID_RAZER_CHARGING_PAD_CHROMA:
 +    case USB_DEVICE_ID_RAZER_RAPTOR_27:
++    case USB_DEVICE_ID_RAZER_RAPTOR_27_165HZ:
 +    case USB_DEVICE_ID_RAZER_CHROMA_ADDRESSABLE_RGB_CONTROLLER:
 +        expected_protocol = 0;
 +        break;
@@ -28250,6 +28856,7 @@ index 00000000..e38d7b92
 +    case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA_V2:
 +    case USB_DEVICE_ID_RAZER_STRIDER_CHROMA:
 +    case USB_DEVICE_ID_RAZER_MOUSE_DOCK_PRO:
++    case USB_DEVICE_ID_RAZER_MOUSE_DOCK_V2_PRO:
 +        expected_protocol = USB_INTERFACE_PROTOCOL_MOUSE;
 +        break;
 +
@@ -28325,7 +28932,9 @@ index 00000000..e38d7b92
 +        case USB_DEVICE_ID_RAZER_CHARGING_PAD_CHROMA:
 +        case USB_DEVICE_ID_RAZER_MOUSE_DOCK:
 +        case USB_DEVICE_ID_RAZER_MOUSE_DOCK_PRO:
++        case USB_DEVICE_ID_RAZER_MOUSE_DOCK_V2_PRO:
 +        case USB_DEVICE_ID_RAZER_RAPTOR_27:
++        case USB_DEVICE_ID_RAZER_RAPTOR_27_165HZ:
 +        case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA:
 +        case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA_V2:
 +        case USB_DEVICE_ID_RAZER_LIANLI_O11_DYNAMIC:
@@ -28352,7 +28961,9 @@ index 00000000..e38d7b92
 +        case USB_DEVICE_ID_RAZER_THUNDERBOLT_4_DOCK_CHROMA:
 +        case USB_DEVICE_ID_RAZER_CHARGING_PAD_CHROMA:
 +        case USB_DEVICE_ID_RAZER_MOUSE_DOCK_PRO:
++        case USB_DEVICE_ID_RAZER_MOUSE_DOCK_V2_PRO:
 +        case USB_DEVICE_ID_RAZER_RAPTOR_27:
++        case USB_DEVICE_ID_RAZER_RAPTOR_27_165HZ:
 +        case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA:
 +        case USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA_V2:
 +        case USB_DEVICE_ID_RAZER_LIANLI_O11_DYNAMIC:
@@ -28467,7 +29078,9 @@ index 00000000..e38d7b92
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_CHARGING_PAD_CHROMA) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_MOUSE_DOCK) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_MOUSE_DOCK_PRO) },
++    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_MOUSE_DOCK_V2_PRO) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_RAPTOR_27) },
++    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_RAPTOR_27_165HZ) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA_V2) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_LIANLI_O11_DYNAMIC) },
@@ -28494,10 +29107,10 @@ index 00000000..e38d7b92
 +module_hid_driver(razer_accessory_driver);
 diff --git a/drivers/custom/razer/driver/razeraccessory_driver.h b/drivers/custom/razer/driver/razeraccessory_driver.h
 new file mode 100644
-index 00000000..20d2a6dd
+index 00000000..55f0b0c6
 --- /dev/null
 +++ b/drivers/custom/razer/driver/razeraccessory_driver.h
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,63 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +/*
 + * Copyright (c) 2015 Terri Cain <terri@dolphincorp.co.uk>
@@ -28509,6 +29122,7 @@ index 00000000..20d2a6dd
 +#define USB_DEVICE_ID_RAZER_FIREFLY_HYPERFLUX 0x0068
 +#define USB_DEVICE_ID_RAZER_MOUSE_DOCK 0x007E
 +#define USB_DEVICE_ID_RAZER_MOUSE_DOCK_PRO 0x00A4
++#define USB_DEVICE_ID_RAZER_MOUSE_DOCK_V2_PRO 0x00F1
 +#define USB_DEVICE_ID_RAZER_CORE 0x0215
 +#define USB_DEVICE_ID_RAZER_NOMMO_CHROMA 0x0517
 +#define USB_DEVICE_ID_RAZER_NOMMO_PRO 0x0518
@@ -28533,6 +29147,7 @@ index 00000000..20d2a6dd
 +#define USB_DEVICE_ID_RAZER_BASE_STATION_V2_CHROMA 0x0F20
 +#define USB_DEVICE_ID_RAZER_THUNDERBOLT_4_DOCK_CHROMA 0x0F21
 +#define USB_DEVICE_ID_RAZER_CHARGING_PAD_CHROMA 0x0F26
++#define USB_DEVICE_ID_RAZER_RAPTOR_27_165HZ 0x0F28
 +#define USB_DEVICE_ID_RAZER_LAPTOP_STAND_CHROMA_V2 0x0F2B
 +
 +#define RAZER_ACCESSORY_WAIT_US 600
@@ -28561,7 +29176,7 @@ index 00000000..20d2a6dd
 +#endif
 diff --git a/drivers/custom/razer/driver/razerchromacommon.c b/drivers/custom/razer/driver/razerchromacommon.c
 new file mode 100644
-index 00000000..3c2c4c5b
+index 00000000..d62e6280
 --- /dev/null
 +++ b/drivers/custom/razer/driver/razerchromacommon.c
 @@ -0,0 +1,1735 @@
@@ -29780,8 +30395,8 @@ index 00000000..3c2c4c5b
 +    struct razer_report report = get_razer_report(0x04, 0x05, 0x07);
 +
 +    // Keep the DPI within bounds
-+    dpi_x = clamp(dpi_x, 100, 45000);
-+    dpi_y = clamp(dpi_y, 100, 45000);
++    dpi_x = clamp(dpi_x, 100, 50000);
++    dpi_y = clamp(dpi_y, 100, 50000);
 +
 +    report.arguments[0] = VARSTORE;
 +
@@ -30712,10 +31327,10 @@ index 00000000..fd6e8286
 +}
 diff --git a/drivers/custom/razer/driver/razercommon.h b/drivers/custom/razer/driver/razercommon.h
 new file mode 100644
-index 00000000..b469ba1b
+index 00000000..9407e37d
 --- /dev/null
 +++ b/drivers/custom/razer/driver/razercommon.h
-@@ -0,0 +1,160 @@
+@@ -0,0 +1,161 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +/*
 + * Copyright (c) 2015 Tim Theede <pez2001@voyagerproject.de>
@@ -30762,6 +31377,7 @@ index 00000000..b469ba1b
 +#define RED_PROFILE_LED   0x0C
 +#define GREEN_PROFILE_LED 0x0D
 +#define BLUE_PROFILE_LED  0x0E
++#define DOCKED_LED        0x0F
 +#define RIGHT_SIDE_LED    0x10
 +#define LEFT_SIDE_LED     0x11
 +#define ARGB_CH_1_LED     0x1A
@@ -30878,10 +31494,10 @@ index 00000000..b469ba1b
 +#endif /* DRIVER_RAZERCOMMON_H_ */
 diff --git a/drivers/custom/razer/driver/razerkbd_driver.c b/drivers/custom/razer/driver/razerkbd_driver.c
 new file mode 100644
-index 00000000..ce0184fc
+index 00000000..04ecc039
 --- /dev/null
 +++ b/drivers/custom/razer/driver/razerkbd_driver.c
-@@ -0,0 +1,6711 @@
+@@ -0,0 +1,6870 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * Copyright (c) 2015 Terri Cain <terri@dolphincorp.co.uk>
@@ -30920,21 +31536,6 @@ index 00000000..ce0184fc
 +#define RAZER_GAME_KEY KEY_MACRO29 // TODO maybe KEY_GAMES?
 +#define RAZER_BRIGHTNESS_DOWN KEY_MACRO28
 +#define RAZER_BRIGHTNESS_UP KEY_MACRO27
-+
-+/*
-+ * Whether hid_report_raw_event() takes 6 parameters compared to the original 5 parameters.
-+ * See "HID: pass the buffer size to hid_report_raw_event"
-+ */
-+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0) || \
-+    (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 10) && LINUX_VERSION_CODE < KERNEL_VERSION(7, 1, 0)) || \
-+    (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 18, 33) && LINUX_VERSION_CODE < KERNEL_VERSION(6, 19, 0)) || \
-+    (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 93) && LINUX_VERSION_CODE < KERNEL_VERSION(6, 13, 0)) || \
-+    (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 6, 143) && LINUX_VERSION_CODE < KERNEL_VERSION(6, 7, 0)) || \
-+    (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 176) && LINUX_VERSION_CODE < KERNEL_VERSION(6, 2, 0)) || \
-+    (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 210) && LINUX_VERSION_CODE < KERNEL_VERSION(5, 16, 0)) || \
-+    (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 259) && LINUX_VERSION_CODE < KERNEL_VERSION(5, 11, 0))
-+#define LINUX_HID_REPORT_RAW_EVENT_WITH_BUFFER_SIZE
-+#endif
 +
 +struct razer_key_translation {
 +    u16 from;
@@ -31141,6 +31742,30 @@ index 00000000..ce0184fc
 +    { 0 }
 +};
 +
++// Razer BlackWidow V4 Low-profile Tenkeyless HyperSpeed
++static const struct razer_key_translation chroma_keys_10[] = {
++    { KEY_F9, RAZER_MACRO_KEY },
++    { KEY_F10, RAZER_GAME_KEY },
++    { KEY_F11, RAZER_BRIGHTNESS_DOWN },
++    { KEY_F12, RAZER_BRIGHTNESS_UP },
++    { KEY_F8, KEY_SLEEP },
++    { 0 }
++};
++
++// Razer BlackWidow V4 X
++static const struct razer_key_translation chroma_keys_v4x[] = {
++    { KEY_F9, RAZER_MACRO_KEY },
++    { KEY_F10, RAZER_GAME_KEY },
++    { KEY_F11, RAZER_BRIGHTNESS_DOWN },
++    { KEY_F12, RAZER_BRIGHTNESS_UP },
++    { KEY_PAUSE, KEY_SLEEP },
++    { KEY_DELETE, KEY_MUTE },
++    { KEY_INSERT, KEY_PREVIOUSSONG },
++    { KEY_HOME, KEY_PLAYPAUSE },
++    { KEY_PAGEUP, KEY_NEXTSONG },
++    { 0 }
++};
++
 +/**
 + * Essentially search through the struct array above.
 + */
@@ -31238,7 +31863,9 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
 +        *report_index = 0x03;
 +        *response_index = 0x03;
 +        *wait = RAZER_BLACKWIDOW_CHROMA_WAIT_US;
@@ -31260,6 +31887,7 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_TK:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_X:
++    case USB_DEVICE_ID_RAZER_RECLUSA_X_MINI_65PCT:
 +    case USB_DEVICE_ID_RAZER_TARTARUS_PRO:
 +        *report_index = 0x02;
 +        *response_index = 0x02;
@@ -31267,6 +31895,7 @@ index 00000000..ce0184fc
 +        break;
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
 +        *report_index = 0x02;
 +        *response_index = 0x02;
 +        *wait = RAZER_BLACKWIDOW_V3_WIRELESS_WAIT_US;
@@ -31434,6 +32063,7 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_X:
++    case USB_DEVICE_ID_RAZER_RECLUSA_X_MINI_65PCT:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_PRO:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRED:
@@ -31443,6 +32073,7 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_ORNATA_V3_X_ALT:
 +    case USB_DEVICE_ID_RAZER_ORNATA_V3_TENKEYLESS:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
 +    case USB_DEVICE_ID_RAZER_TARTARUS_PRO:
 +        request.transaction_id.id = 0x1F;
 +        break;
@@ -31453,6 +32084,7 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
 +        request.transaction_id.id = 0x9F;
 +        break;
 +
@@ -31539,6 +32171,7 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
 +    case USB_DEVICE_ID_RAZER_BLADE_14_2024:
 +    case USB_DEVICE_ID_RAZER_BLADE_14_2025:
 +    case USB_DEVICE_ID_RAZER_BLADE_18_2024:
@@ -31579,7 +32212,9 @@ index 00000000..ce0184fc
 +    request = get_razer_report(0x05, 0x84, 0x01);
 +
 +    switch (device->usb_pid) {
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
 +        request.transaction_id.id = 0x1F;
 +        break;
 +    default:
@@ -31617,6 +32252,7 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRED:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
 +        request.transaction_id.id = 0x1f;
 +        break;
 +
@@ -31626,6 +32262,7 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
 +        request.transaction_id.id = 0x9f;
 +        break;
 +
@@ -31666,6 +32303,7 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRED:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
 +        request.transaction_id.id = 0x1f;
 +        break;
 +
@@ -31675,6 +32313,7 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
 +        request.transaction_id.id = 0x9f;
 +        break;
 +
@@ -31879,6 +32518,7 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_JORO:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_X:
++    case USB_DEVICE_ID_RAZER_RECLUSA_X_MINI_65PCT:
 +    case USB_DEVICE_ID_RAZER_ORNATA_V3_X:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
@@ -31889,8 +32529,11 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_TK:
@@ -31979,6 +32622,7 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_JORO:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_X:
++    case USB_DEVICE_ID_RAZER_RECLUSA_X_MINI_65PCT:
 +    case USB_DEVICE_ID_RAZER_ORNATA_V3_X:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
@@ -31989,8 +32633,11 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_TK:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
@@ -32570,6 +33217,10 @@ index 00000000..ce0184fc
 +        device_type = "Razer BlackWidow V4 X";
 +        break;
 +
++    case USB_DEVICE_ID_RAZER_RECLUSA_X_MINI_65PCT:
++        device_type = "Razer Reclusa X Mini 65%";
++        break;
++
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_PRO:
 +        device_type = "Razer BlackWidow V4 Pro";
 +        break;
@@ -32584,6 +33235,14 @@ index 00000000..ce0184fc
 +
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
 +        device_type = "Razer BlackWidow V4 Tenkeyless HyperSpeed (Wireless)";
++        break;
++
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
++        device_type = "Razer BlackWidow V4 Low-profile Tenkeyless HyperSpeed (Wired)";
++        break;
++
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
++        device_type = "Razer BlackWidow V4 Low-profile Tenkeyless HyperSpeed (Wireless)";
 +        break;
 +
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRED:
@@ -32624,6 +33283,10 @@ index 00000000..ce0184fc
 +
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
 +        device_type = "Razer Huntsman V3 Pro 8KHz";
++        break;
++
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
++        device_type = "Razer Huntsman V3 HE Magnetic Tenkeyless 8KHz";
 +        break;
 +
 +    case USB_DEVICE_ID_RAZER_BLADE_18_2024:
@@ -32746,6 +33409,7 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
 +        request = razer_chroma_standard_set_led_effect(VARSTORE, MACRO_LED, enabled);
 +        request.transaction_id.id = 0xFF;
 +        break;
@@ -33205,18 +33869,21 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_MINI_HYPERSPEED_WIRED:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_X:
++    case USB_DEVICE_ID_RAZER_RECLUSA_X_MINI_65PCT:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_PRO:
 +    case USB_DEVICE_ID_RAZER_JORO:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
-+    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
 +        request = razer_chroma_extended_matrix_effect_none(VARSTORE, BACKLIGHT_LED);
 +        request.transaction_id.id = 0x1F;
 +        break;
 +
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
 +        request = razer_chroma_extended_matrix_effect_none(razer_get_active_varstore(device), BACKLIGHT_LED);
 +        request.transaction_id.id = 0x1F;
 +        break;
@@ -33227,6 +33894,7 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
 +        request = razer_chroma_extended_matrix_effect_none(VARSTORE, BACKLIGHT_LED);
 +        request.transaction_id.id = 0x9F;
 +        break;
@@ -33386,18 +34054,21 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_MINI_HYPERSPEED_WIRED:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_X:
++    case USB_DEVICE_ID_RAZER_RECLUSA_X_MINI_65PCT:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_PRO:
 +    case USB_DEVICE_ID_RAZER_JORO:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
-+    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
 +        request = razer_chroma_extended_matrix_effect_wave(VARSTORE, BACKLIGHT_LED, direction);
 +        request.transaction_id.id = 0x1F;
 +        break;
 +
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
 +        request = razer_chroma_extended_matrix_effect_wave(razer_get_active_varstore(device), BACKLIGHT_LED, direction);
 +        request.transaction_id.id = 0x1F;
 +        break;
@@ -33408,6 +34079,7 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
 +        request = razer_chroma_extended_matrix_effect_wave(VARSTORE, BACKLIGHT_LED, direction);
 +        request.transaction_id.id = 0x9F;
 +        break;
@@ -33565,18 +34237,21 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_BLADE_15_BASE_2022:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_X:
++    case USB_DEVICE_ID_RAZER_RECLUSA_X_MINI_65PCT:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_PRO:
 +    case USB_DEVICE_ID_RAZER_JORO:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
-+    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
 +        request = razer_chroma_extended_matrix_effect_spectrum(VARSTORE, BACKLIGHT_LED);
 +        request.transaction_id.id = 0x1F;
 +        break;
 +
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
 +        request = razer_chroma_extended_matrix_effect_spectrum(razer_get_active_varstore(device), BACKLIGHT_LED);
 +        request.transaction_id.id = 0x1F;
 +        break;
@@ -33587,6 +34262,7 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
 +        request = razer_chroma_extended_matrix_effect_spectrum(VARSTORE, BACKLIGHT_LED);
 +        request.transaction_id.id = 0x9F;
 +        break;
@@ -33720,6 +34396,7 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_TK:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_X:
++    case USB_DEVICE_ID_RAZER_RECLUSA_X_MINI_65PCT:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRED:
@@ -33747,14 +34424,16 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_JORO:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
-+    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
 +        request = razer_chroma_extended_matrix_effect_reactive(VARSTORE, BACKLIGHT_LED, speed, (struct razer_rgb*)&buf[1]);
 +        request.transaction_id.id = 0x1F;
 +        break;
 +
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
 +        request = razer_chroma_extended_matrix_effect_reactive(razer_get_active_varstore(device), BACKLIGHT_LED, speed, (struct razer_rgb*)&buf[1]);
 +        request.transaction_id.id = 0x1F;
 +        break;
@@ -33765,6 +34444,7 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
 +        request = razer_chroma_extended_matrix_effect_reactive(VARSTORE, BACKLIGHT_LED, speed, (struct razer_rgb*)&buf[1]);
 +        request.transaction_id.id = 0x9F;
 +        break;
@@ -33980,6 +34660,7 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_TK:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_X:
++    case USB_DEVICE_ID_RAZER_RECLUSA_X_MINI_65PCT:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRED:
@@ -34016,9 +34697,9 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_JORO:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
-+    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
 +        if (count != 3) {
 +            dev_warn(dev, "razerkbd: Static mode only accepts RGB (3byte)\n");
 +            return -EINVAL;
@@ -34030,7 +34711,9 @@ index 00000000..ce0184fc
 +            return err;
 +        break;
 +
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
 +        if (count != 3) {
 +            dev_warn(dev, "razerkbd: Static mode only accepts RGB (3byte)\n");
 +            return -EINVAL;
@@ -34048,6 +34731,7 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
 +        if (count != 3) {
 +            dev_warn(dev, "razerkbd: Static mode only accepts RGB (3byte)\n");
 +            return -EINVAL;
@@ -34168,13 +34852,14 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_MINI_HYPERSPEED_WIRED:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_X:
++    case USB_DEVICE_ID_RAZER_RECLUSA_X_MINI_65PCT:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_PRO:
 +    case USB_DEVICE_ID_RAZER_JORO:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
-+    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
 +        if (count == 7) {
 +            request = razer_chroma_extended_matrix_effect_starlight_dual(VARSTORE, BACKLIGHT_LED, buf[0], (struct razer_rgb*)&buf[1], (struct razer_rgb*)&buf[4]);
 +        } else if(count == 4) {
@@ -34191,7 +34876,9 @@ index 00000000..ce0184fc
 +            return err;
 +        break;
 +
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
 +        if (count == 7) {
 +            request = razer_chroma_extended_matrix_effect_starlight_dual(razer_get_active_varstore(device), BACKLIGHT_LED, buf[0], (struct razer_rgb*)&buf[1], (struct razer_rgb*)&buf[4]);
 +        } else if(count == 4) {
@@ -34214,6 +34901,7 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
 +        if (count == 7) {
 +            request = razer_chroma_extended_matrix_effect_starlight_dual(VARSTORE, BACKLIGHT_LED, buf[0], (struct razer_rgb*)&buf[1], (struct razer_rgb*)&buf[4]);
 +        } else if(count == 4) {
@@ -34489,13 +35177,14 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_MINI_HYPERSPEED_WIRED:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_X:
++    case USB_DEVICE_ID_RAZER_RECLUSA_X_MINI_65PCT:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_PRO:
 +    case USB_DEVICE_ID_RAZER_JORO:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
-+    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
 +        if (count == 3) { // Single colour mode
 +            request = razer_chroma_extended_matrix_effect_breathing_single(VARSTORE, BACKLIGHT_LED, (struct razer_rgb*)&buf[0]);
 +        } else if (count == 6) { // Dual colour mode
@@ -34512,7 +35201,9 @@ index 00000000..ce0184fc
 +            return err;
 +        break;
 +
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
 +        if (count == 3) { // Single colour mode
 +            request = razer_chroma_extended_matrix_effect_breathing_single(razer_get_active_varstore(device), BACKLIGHT_LED, (struct razer_rgb*)&buf[0]);
 +        } else if (count == 6) { // Dual colour mode
@@ -34535,6 +35226,7 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
 +        if (count == 3) { // Single colour mode
 +            request = razer_chroma_extended_matrix_effect_breathing_single(VARSTORE, BACKLIGHT_LED, (struct razer_rgb*)&buf[0]);
 +        } else if (count == 6) { // Dual colour mode
@@ -34809,11 +35501,14 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_MINI_HYPERSPEED_WIRED:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_MINI_HYPERSPEED_WIRED:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_X:
++    case USB_DEVICE_ID_RAZER_RECLUSA_X_MINI_65PCT:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
 +        request = razer_chroma_extended_matrix_effect_custom_frame();
 +        request.transaction_id.id = 0x1F;
 +        break;
@@ -34833,6 +35528,7 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
 +        request = razer_chroma_extended_matrix_effect_custom_frame();
 +        request.transaction_id.id = 0x9F;
 +        break;
@@ -35034,18 +35730,21 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_MINI_HYPERSPEED_WIRED:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_X:
++    case USB_DEVICE_ID_RAZER_RECLUSA_X_MINI_65PCT:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_PRO:
 +    case USB_DEVICE_ID_RAZER_JORO:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
-+    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
 +        request = razer_chroma_extended_matrix_brightness(VARSTORE, BACKLIGHT_LED, brightness);
 +        request.transaction_id.id = 0x1F;
 +        break;
 +
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
 +        request = razer_chroma_extended_matrix_brightness(razer_get_active_varstore(device), BACKLIGHT_LED, brightness);
 +        request.transaction_id.id = 0x1F;
 +        break;
@@ -35056,6 +35755,7 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
 +        request = razer_chroma_extended_matrix_brightness(VARSTORE, BACKLIGHT_LED, brightness);
 +        request.transaction_id.id = 0x9F;
 +        break;
@@ -35213,11 +35913,18 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_MINI_HYPERSPEED_WIRED:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_X:
++    case USB_DEVICE_ID_RAZER_RECLUSA_X_MINI_65PCT:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_PRO:
 +    case USB_DEVICE_ID_RAZER_JORO:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
 +        request = razer_chroma_extended_matrix_get_brightness(VARSTORE, BACKLIGHT_LED);
++        request.transaction_id.id = 0x1F;
++        break;
++
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
++        request = razer_chroma_extended_matrix_get_brightness(razer_get_active_varstore(device), BACKLIGHT_LED);
 +        request.transaction_id.id = 0x1F;
 +        break;
 +
@@ -35227,6 +35934,7 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
 +        request = razer_chroma_extended_matrix_get_brightness(VARSTORE, BACKLIGHT_LED);
 +        request.transaction_id.id = 0x9F;
 +        break;
@@ -35304,6 +36012,7 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
 +    case USB_DEVICE_ID_RAZER_BLADE_14_2024:
 +    case USB_DEVICE_ID_RAZER_BLADE_14_2025:
 +    case USB_DEVICE_ID_RAZER_BLADE_18_2024:
@@ -35476,11 +36185,14 @@ index 00000000..ce0184fc
 +        case USB_DEVICE_ID_RAZER_HUNTSMAN_V2_ANALOG:
 +        case USB_DEVICE_ID_RAZER_HUNTSMAN_MINI_ANALOG:
 +        case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_X:
++        case USB_DEVICE_ID_RAZER_RECLUSA_X_MINI_65PCT:
 +        case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
 +        case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +        case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
 +        case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
++        case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
 +        case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
++        case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
 +            request = razer_chroma_extended_matrix_set_custom_frame(row_id, start_col, stop_col, (unsigned char*)&buf[offset]);
 +            request.transaction_id.id = 0x1F;
 +            break;
@@ -35500,6 +36212,7 @@ index 00000000..ce0184fc
 +        case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
 +        case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
 +        case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
++        case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
 +            request = razer_chroma_extended_matrix_set_custom_frame(row_id, start_col, stop_col, (unsigned char*)&buf[offset]);
 +            request.transaction_id.id = 0x9F;
 +            break;
@@ -35610,11 +36323,13 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_PRO:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
 +        request = razer_chroma_misc_get_polling_rate2();
 +        request.transaction_id.id = 0x1f;
 +        break;
 +
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
 +        request = razer_chroma_misc_get_polling_rate2();
 +        request.transaction_id.id = 0x9f;
 +        break;
@@ -35679,11 +36394,13 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_PRO:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
 +        request = razer_chroma_misc_set_polling_rate2(polling_rate, 0x00);
 +        request.transaction_id.id = 0x1f;
 +        break;
 +
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
 +        request = razer_chroma_misc_set_polling_rate2(polling_rate, 0x00);
 +        request.transaction_id.id = 0x9f;
 +        break;
@@ -35901,7 +36618,6 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4:
-+    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_X:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_PRO:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V2:
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2:
@@ -35910,7 +36626,12 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
 +        translation = find_translation(chroma_keys_5, usage->code);
++        break;
++
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_X:
++        translation = find_translation(chroma_keys_v4x, usage->code);
 +        break;
 +
 +    case USB_DEVICE_ID_RAZER_JORO:
@@ -35933,6 +36654,11 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
 +        translation = find_translation(chroma_keys_9, usage->code);
++        break;
++
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
++        translation = find_translation(chroma_keys_10, usage->code);
 +        break;
 +
 +    default:
@@ -36268,6 +36994,8 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
 +        return razer_raw_event_bitfield(hdev, usb_dev_data, intf, report, data, size);
 +    default:
 +        return razer_raw_event_standard(hdev, usb_dev_data, intf, report, data, size);
@@ -36305,8 +37033,11 @@ index 00000000..ce0184fc
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
 +    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
++    case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
 +    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
++    case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
 +        if (hdev->type == HID_TYPE_USBMOUSE && usage->hid == HID_GD_WHEEL) {
 +            hid_map_usage(hidinput, usage, bit, max, EV_ABS, ABS_VOLUME);
 +            return 1;
@@ -36337,11 +37068,17 @@ index 00000000..ce0184fc
 + */
 +static int razer_kbd_probe(struct hid_device *hdev, const struct hid_device_id *id)
 +{
-+    struct usb_interface *intf = to_usb_interface(hdev->dev.parent);
-+    struct usb_device *usb_dev = hid_to_usb_dev(hdev);
++    struct usb_interface *intf;
++    struct usb_device *usb_dev;
 +    struct razer_kbd_device *dev = NULL;
 +    struct razer_kbd_usb_device_data *usb_dev_data = NULL;
 +    int err;
++
++    if (!hid_is_usb(hdev))
++        return -ENODEV;
++
++    intf = to_usb_interface(hdev->dev.parent);
++    usb_dev = hid_to_usb_dev(hdev);
 +
 +    dev = kzalloc_obj(*dev);
 +    if(dev == NULL) {
@@ -36581,6 +37318,19 @@ index 00000000..ce0184fc
 +            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_macro_led_effect);              // Change macro LED effect (static, flashing)
 +            break;
 +
++        case USB_DEVICE_ID_RAZER_RECLUSA_X_MINI_65PCT:
++            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_effect_wave);
++            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_effect_spectrum);
++            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_effect_starlight);
++            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_effect_none);
++            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_effect_reactive);
++            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_effect_breath);
++            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_effect_static);
++            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_effect_custom);
++            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_custom_frame);
++            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_game_led_state);
++            break;
++
 +        case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_X:
 +            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_effect_wheel);           // Wheel effect
 +            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_effect_wave);            // Wave effect
@@ -36618,6 +37368,8 @@ index 00000000..ce0184fc
 +
 +        case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
 +        case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
++        case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
++        case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
 +            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_effect_wave);            // Wave effect
 +            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_effect_spectrum);        // Spectrum effect
 +            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_effect_starlight);       // Starlight effect
@@ -36820,6 +37572,7 @@ index 00000000..ce0184fc
 +            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_effect_static);          // Static effect
 +            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_effect_custom);          // Custom effect
 +            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_custom_frame);           // Set LED matrix
++            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_logo_led_state);                // Enable/Disable the logo
 +            break;
 +
 +        case USB_DEVICE_ID_RAZER_BLACKWIDOW_CHROMA:
@@ -36847,6 +37600,7 @@ index 00000000..ce0184fc
 +        case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +        case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
 +        case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
++        case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
 +            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_effect_wave);            // Wave effect
 +            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_effect_starlight);       // Starlight effect
 +            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_effect_spectrum);        // Spectrum effect
@@ -37133,6 +37887,19 @@ index 00000000..ce0184fc
 +            device_remove_file(&hdev->dev, &dev_attr_macro_led_effect);              // Change macro LED effect (static, flashing)
 +            break;
 +
++        case USB_DEVICE_ID_RAZER_RECLUSA_X_MINI_65PCT:
++            device_remove_file(&hdev->dev, &dev_attr_matrix_effect_wave);
++            device_remove_file(&hdev->dev, &dev_attr_matrix_effect_spectrum);
++            device_remove_file(&hdev->dev, &dev_attr_matrix_effect_starlight);
++            device_remove_file(&hdev->dev, &dev_attr_matrix_effect_none);
++            device_remove_file(&hdev->dev, &dev_attr_matrix_effect_reactive);
++            device_remove_file(&hdev->dev, &dev_attr_matrix_effect_breath);
++            device_remove_file(&hdev->dev, &dev_attr_matrix_effect_static);
++            device_remove_file(&hdev->dev, &dev_attr_matrix_effect_custom);
++            device_remove_file(&hdev->dev, &dev_attr_matrix_custom_frame);
++            device_remove_file(&hdev->dev, &dev_attr_game_led_state);
++            break;
++
 +        case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_X:
 +            device_remove_file(&hdev->dev, &dev_attr_matrix_effect_wheel);           // Wheel effect
 +            device_remove_file(&hdev->dev, &dev_attr_matrix_effect_wave);            // Wave effect
@@ -37170,6 +37937,8 @@ index 00000000..ce0184fc
 +
 +        case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
 +        case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS:
++        case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
++        case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS:
 +            device_remove_file(&hdev->dev, &dev_attr_matrix_effect_wave);            // Wave effect
 +            device_remove_file(&hdev->dev, &dev_attr_matrix_effect_spectrum);        // Spectrum effect
 +            device_remove_file(&hdev->dev, &dev_attr_matrix_effect_starlight);       // Starlight effect
@@ -37372,6 +38141,7 @@ index 00000000..ce0184fc
 +            device_remove_file(&hdev->dev, &dev_attr_matrix_effect_static);          // Static effect
 +            device_remove_file(&hdev->dev, &dev_attr_matrix_effect_custom);          // Custom effect
 +            device_remove_file(&hdev->dev, &dev_attr_matrix_custom_frame);           // Set LED matrix
++            device_remove_file(&hdev->dev, &dev_attr_logo_led_state);                // Enable/Disable the logo
 +            break;
 +
 +        case USB_DEVICE_ID_RAZER_BLACKWIDOW_CHROMA:
@@ -37399,6 +38169,7 @@ index 00000000..ce0184fc
 +        case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
 +        case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI:
 +        case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
++        case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
 +            device_remove_file(&hdev->dev, &dev_attr_matrix_effect_wave);            // Wave effect
 +            device_remove_file(&hdev->dev, &dev_attr_matrix_effect_starlight);       // Starlight effect
 +            device_remove_file(&hdev->dev, &dev_attr_matrix_effect_spectrum);        // Spectrum effect
@@ -37556,10 +38327,13 @@ index 00000000..ce0184fc
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_JORO) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_BLACKWIDOW_V4) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_X) },
++    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_RECLUSA_X_MINI_65PCT) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_PRO) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_75PCT) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS) },
++    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED) },
++    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRED) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_BLADE_16_2023) },
@@ -37570,6 +38344,7 @@ index 00000000..ce0184fc
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_MINI) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ) },
++    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_BLADE_18_2024) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_BLADE_18_2025) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_BLADE_18_2026) },
@@ -37595,10 +38370,10 @@ index 00000000..ce0184fc
 +module_hid_driver(razer_kbd_driver);
 diff --git a/drivers/custom/razer/driver/razerkbd_driver.h b/drivers/custom/razer/driver/razerkbd_driver.h
 new file mode 100644
-index 00000000..410bcdf9
+index 00000000..551b40c1
 --- /dev/null
 +++ b/drivers/custom/razer/driver/razerkbd_driver.h
-@@ -0,0 +1,187 @@
+@@ -0,0 +1,191 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +/*
 + * Copyright (c) 2015 Tim Theede <pez2001@voyagerproject.de>
@@ -37726,10 +38501,14 @@ index 00000000..410bcdf9
 +#define USB_DEVICE_ID_RAZER_BLADE_18_2025 0x02C7
 +#define USB_DEVICE_ID_RAZER_JORO 0x02CD
 +#define USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ 0x02CF
++#define USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRELESS 0x02D2
++#define USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED 0x02D4
 +#define USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRELESS 0x02D5
 +#define USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED 0x02D7
 +#define USB_DEVICE_ID_RAZER_BLADE_16_2026 0x02E0
 +#define USB_DEVICE_ID_RAZER_BLADE_18_2026 0x02E1
++#define USB_DEVICE_ID_RAZER_RECLUSA_X_MINI_65PCT 0x02E3
++#define USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ 0x02EA
 +#define USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_TK 0x0A24
 +
 +/* Each keyboard report has 90 bytes*/
@@ -37788,10 +38567,10 @@ index 00000000..410bcdf9
 +#endif
 diff --git a/drivers/custom/razer/driver/razerkraken_driver.c b/drivers/custom/razer/driver/razerkraken_driver.c
 new file mode 100644
-index 00000000..f192a468
+index 00000000..a38258dd
 --- /dev/null
 +++ b/drivers/custom/razer/driver/razerkraken_driver.c
-@@ -0,0 +1,887 @@
+@@ -0,0 +1,893 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * Copyright (c) 2015 Terri Cain <terri@dolphincorp.co.uk>
@@ -38526,9 +39305,15 @@ index 00000000..f192a468
 +static int razer_kraken_probe(struct hid_device *hdev, const struct hid_device_id *id)
 +{
 +    int retval = 0;
-+    struct usb_interface *intf = to_usb_interface(hdev->dev.parent);
-+    struct usb_device *usb_dev = interface_to_usbdev(intf);
++    struct usb_interface *intf;
++    struct usb_device *usb_dev;
 +    struct razer_kraken_device *dev = NULL;
++
++    if (!hid_is_usb(hdev))
++        return -ENODEV;
++
++    intf = to_usb_interface(hdev->dev.parent);
++    usb_dev = interface_to_usbdev(intf);
 +
 +    dev = kzalloc_obj(*dev);
 +    if(dev == NULL) {
@@ -38846,10 +39631,10 @@ index 00000000..149da4e2
 +#endif
 diff --git a/drivers/custom/razer/driver/razermouse_driver.c b/drivers/custom/razer/driver/razermouse_driver.c
 new file mode 100644
-index 00000000..27614af9
+index 00000000..1e3586b3
 --- /dev/null
 +++ b/drivers/custom/razer/driver/razermouse_driver.c
-@@ -0,0 +1,8981 @@
+@@ -0,0 +1,9083 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * Copyright (c) 2015 Terri Cain <terri@dolphincorp.co.uk>
@@ -38938,6 +39723,7 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_ATHERIS_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_BLUETOOTH:
++    case USB_DEVICE_ID_RAZER_OROCHI_V2_2026_RECEIVER:
 +        return razer_get_usb_response(hdev, index, request, index, response, RAZER_ATHERIS_RECEIVER_WAIT_US);
 +        break;
 +
@@ -38951,6 +39737,12 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_HYPERSPEED:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_SE_WIRELESS:
++        return razer_get_usb_response(hdev, index, request, index, response, RAZER_VIPER_MOUSE_RECEIVER_WAIT_US);
++        break;
++
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRED:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRELESS:
++        index = 0x03;
 +        return razer_get_usb_response(hdev, index, request, index, response, RAZER_VIPER_MOUSE_RECEIVER_WAIT_US);
 +        break;
 +
@@ -39471,6 +40263,7 @@ index 00000000..27614af9
 +        break;
 +
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_2000:
++    case USB_DEVICE_ID_RAZER_DEATHADDER_2000_ALT:
 +        device_type = "Razer DeathAdder 2000";
 +        break;
 +
@@ -39504,6 +40297,10 @@ index 00000000..27614af9
 +
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_RECEIVER:
 +        device_type = "Razer Orochi V2 (Receiver)";
++        break;
++
++    case USB_DEVICE_ID_RAZER_OROCHI_V2_2026_RECEIVER:
++        device_type = "Razer Orochi V2 2026 (Receiver)";
 +        break;
 +
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_BLUETOOTH:
@@ -39580,6 +40377,14 @@ index 00000000..27614af9
 +
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRELESS:
 +        device_type = "Razer DeathAdder V4 Pro (Wireless)";
++        break;
++
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRED:
++        device_type = "Razer Viper V4 Pro (Wired)";
++        break;
++
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRELESS:
++        device_type = "Razer Viper V4 Pro (Wireless)";
 +        break;
 +
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRED:
@@ -39664,6 +40469,7 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_BASILISK_V2:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_BLUETOOTH:
++    case USB_DEVICE_ID_RAZER_OROCHI_V2_2026_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_BASILISK_V3:
 +    case USB_DEVICE_ID_RAZER_PRO_CLICK_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_PRO_CLICK_WIRED:
@@ -39702,6 +40508,8 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_BASILISK_MOBILE_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRELESS:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRED:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_SE_WIRED:
@@ -39756,6 +40564,7 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_OROCHI_CHROMA:
 +    case USB_DEVICE_ID_RAZER_DIAMONDBACK_CHROMA:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_2000:
++    case USB_DEVICE_ID_RAZER_DEATHADDER_2000_ALT:
 +    case USB_DEVICE_ID_RAZER_NAGA_CHROMA:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_3500:
 +    case USB_DEVICE_ID_RAZER_ABYSSUS_V2:
@@ -40326,6 +41135,7 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_BASILISK_V2:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_BLUETOOTH:
++    case USB_DEVICE_ID_RAZER_OROCHI_V2_2026_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_BASILISK_V3:
 +    case USB_DEVICE_ID_RAZER_PRO_CLICK_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_PRO_CLICK_WIRED:
@@ -40364,6 +41174,8 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_BASILISK_MOBILE_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRELESS:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRED:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_SE_WIRED:
@@ -40402,6 +41214,7 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_OROCHI_CHROMA:
 +    case USB_DEVICE_ID_RAZER_DIAMONDBACK_CHROMA:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_2000:
++    case USB_DEVICE_ID_RAZER_DEATHADDER_2000_ALT:
 +    case USB_DEVICE_ID_RAZER_NAGA_CHROMA:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_3500:
 +    case USB_DEVICE_ID_RAZER_ABYSSUS_V2:
@@ -40471,6 +41284,7 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_ATHERIS_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_BLUETOOTH:
++    case USB_DEVICE_ID_RAZER_OROCHI_V2_2026_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_PRO_CLICK_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_PRO_CLICK_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V2_X_HYPERSPEED:
@@ -40506,6 +41320,8 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_BASILISK_MOBILE_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRELESS:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRED:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_SE_WIRED:
@@ -40564,6 +41380,7 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_BASILISK_X_HYPERSPEED:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_BLUETOOTH:
++    case USB_DEVICE_ID_RAZER_OROCHI_V2_2026_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V2_X_HYPERSPEED:
 +    case USB_DEVICE_ID_RAZER_NAGA_V2_HYPERSPEED_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_HYPERSPEED:
@@ -40616,6 +41433,8 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_NAGA_V2_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRELESS:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRED:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_SE_WIRED:
@@ -40809,6 +41628,7 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_BASILISK_V2:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_BLUETOOTH:
++    case USB_DEVICE_ID_RAZER_OROCHI_V2_2026_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_BASILISK_V3:
 +    case USB_DEVICE_ID_RAZER_PRO_CLICK_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_PRO_CLICK_WIRED:
@@ -40822,7 +41642,6 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V3_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V3_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V3_PRO_WIRED_ALT:
-+    case USB_DEVICE_ID_RAZER_DEATHADDER_V3_PRO_WIRELESS_ALT:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V3_HYPERSPEED_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V3_HYPERSPEED_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_BASILISK_V3_PRO_WIRED:
@@ -40856,10 +41675,13 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_VIPER_MINI_SE_WIRED:
 +    case USB_DEVICE_ID_RAZER_VIPER_MINI_SE_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_HYPERPOLLING_WIRELESS_DONGLE:
++    case USB_DEVICE_ID_RAZER_DEATHADDER_V3_PRO_WIRELESS_ALT:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V3:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRELESS:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRED:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRELESS:
 +        request = razer_chroma_misc_get_polling_rate2();
 +        request.transaction_id.id = 0x1f;
 +
@@ -40914,6 +41736,7 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_MAMBA_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_OROCHI_CHROMA:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_2000:
++    case USB_DEVICE_ID_RAZER_DEATHADDER_2000_ALT:
 +    case USB_DEVICE_ID_RAZER_NAGA_CHROMA:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_3500:
 +    case USB_DEVICE_ID_RAZER_ABYSSUS_V2:
@@ -41026,6 +41849,7 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_BASILISK_V2:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_BLUETOOTH:
++    case USB_DEVICE_ID_RAZER_OROCHI_V2_2026_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_BASILISK_V3:
 +    case USB_DEVICE_ID_RAZER_PRO_CLICK_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_PRO_CLICK_WIRED:
@@ -41039,7 +41863,6 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V3_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V3_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V3_PRO_WIRED_ALT:
-+    case USB_DEVICE_ID_RAZER_DEATHADDER_V3_PRO_WIRELESS_ALT:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V3_HYPERSPEED_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V3_HYPERSPEED_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_BASILISK_V3_PRO_WIRED:
@@ -41073,10 +41896,13 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_VIPER_MINI_SE_WIRED:
 +    case USB_DEVICE_ID_RAZER_VIPER_MINI_SE_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_HYPERPOLLING_WIRELESS_DONGLE:
++    case USB_DEVICE_ID_RAZER_DEATHADDER_V3_PRO_WIRELESS_ALT:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V3:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRELESS:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRED:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRELESS:
 +        request = razer_chroma_misc_set_polling_rate2(polling_rate, 0x00);
 +        request.transaction_id.id = 0x1f;
 +        break;
@@ -41102,6 +41928,7 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_CHROMA:
 +    case USB_DEVICE_ID_RAZER_OROCHI_CHROMA:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_2000:
++    case USB_DEVICE_ID_RAZER_DEATHADDER_2000_ALT:
 +    case USB_DEVICE_ID_RAZER_NAGA_CHROMA:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_3500:
 +    case USB_DEVICE_ID_RAZER_ABYSSUS_V2:
@@ -41136,6 +41963,7 @@ index 00000000..27614af9
 +    switch(device->usb_pid) {
 +    case USB_DEVICE_ID_RAZER_VIPER_8K:
 +    case USB_DEVICE_ID_RAZER_HYPERPOLLING_WIRELESS_DONGLE:
++    case USB_DEVICE_ID_RAZER_DEATHADDER_V3_PRO_WIRELESS_ALT:
 +        request = razer_chroma_misc_set_polling_rate2(polling_rate, 0x01);
 +        request.transaction_id.id = 0xFF;
 +        err = razer_send_payload(device, &request, &response);
@@ -41148,6 +41976,8 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRELESS:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRED:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRELESS:
 +        request = razer_chroma_misc_set_polling_rate2(polling_rate, 0x01);
 +        request.transaction_id.id = 0x1F;
 +        err = razer_send_payload(device, &request, &response);
@@ -41453,6 +42283,7 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_BASILISK_V2:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_BLUETOOTH:
++    case USB_DEVICE_ID_RAZER_OROCHI_V2_2026_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_BASILISK_V3:
 +    case USB_DEVICE_ID_RAZER_PRO_CLICK_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_PRO_CLICK_WIRED:
@@ -41491,6 +42322,8 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_BASILISK_MOBILE_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRELESS:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRED:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_SE_WIRED:
@@ -41518,6 +42351,7 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_OROCHI_CHROMA:
 +    case USB_DEVICE_ID_RAZER_DIAMONDBACK_CHROMA:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_2000:
++    case USB_DEVICE_ID_RAZER_DEATHADDER_2000_ALT:
 +    case USB_DEVICE_ID_RAZER_NAGA_CHROMA:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_3500:
 +    case USB_DEVICE_ID_RAZER_ABYSSUS_V2:
@@ -41613,6 +42447,7 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_BASILISK_V2:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_BLUETOOTH:
++    case USB_DEVICE_ID_RAZER_OROCHI_V2_2026_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_BASILISK_V3:
 +    case USB_DEVICE_ID_RAZER_PRO_CLICK_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_PRO_CLICK_WIRED:
@@ -41651,6 +42486,8 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_BASILISK_MOBILE_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRELESS:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRED:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_SE_WIRED:
@@ -41702,6 +42539,7 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_OROCHI_CHROMA:
 +    case USB_DEVICE_ID_RAZER_DIAMONDBACK_CHROMA:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_2000:
++    case USB_DEVICE_ID_RAZER_DEATHADDER_2000_ALT:
 +    case USB_DEVICE_ID_RAZER_NAGA_CHROMA:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_3500:
 +    case USB_DEVICE_ID_RAZER_ABYSSUS_V2:
@@ -42016,6 +42854,7 @@ index 00000000..27614af9
 +    switch(device->usb_pid) {
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_BLUETOOTH:
++    case USB_DEVICE_ID_RAZER_OROCHI_V2_2026_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_PRO_CLICK_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_PRO_CLICK_WIRED:
 +    case USB_DEVICE_ID_RAZER_NAGA_PRO_WIRED:
@@ -42054,6 +42893,8 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_BASILISK_MOBILE_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRELESS:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRED:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_SE_WIRED:
@@ -42135,6 +42976,7 @@ index 00000000..27614af9
 +    switch(device->usb_pid) {
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_BLUETOOTH:
++    case USB_DEVICE_ID_RAZER_OROCHI_V2_2026_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_PRO_CLICK_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_PRO_CLICK_WIRED:
 +    case USB_DEVICE_ID_RAZER_NAGA_PRO_WIRED:
@@ -42173,6 +43015,8 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_BASILISK_MOBILE_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRELESS:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRED:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_SE_WIRED:
@@ -42304,6 +43148,8 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_BASILISK_MOBILE_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRELESS:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRED:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_SE_WIRED:
@@ -42342,6 +43188,7 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_BASILISK_ULTIMATE_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_BLUETOOTH:
++    case USB_DEVICE_ID_RAZER_OROCHI_V2_2026_RECEIVER:
 +        request.transaction_id.id = 0xFF;
 +        break;
 +
@@ -42412,6 +43259,8 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_BASILISK_MOBILE_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRELESS:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRED:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_SE_WIRED:
@@ -42450,6 +43299,7 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_BASILISK_ULTIMATE_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_BLUETOOTH:
++    case USB_DEVICE_ID_RAZER_OROCHI_V2_2026_RECEIVER:
 +        request.transaction_id.id = 0xFF;
 +        break;
 +
@@ -42499,6 +43349,8 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V3_HYPERSPEED_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRELESS:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRED:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_SE_WIRED:
@@ -42537,6 +43389,7 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_BASILISK_ULTIMATE_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_BLUETOOTH:
++    case USB_DEVICE_ID_RAZER_OROCHI_V2_2026_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V2_X_HYPERSPEED:
 +    case USB_DEVICE_ID_RAZER_VIPER_V2_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_VIPER_V2_PRO_WIRELESS:
@@ -42605,6 +43458,8 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V3_HYPERSPEED_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRELESS:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRED:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_SE_WIRED:
@@ -42643,6 +43498,7 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_BASILISK_ULTIMATE_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_BLUETOOTH:
++    case USB_DEVICE_ID_RAZER_OROCHI_V2_2026_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V2_X_HYPERSPEED:
 +    case USB_DEVICE_ID_RAZER_VIPER_V2_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_VIPER_V2_PRO_WIRELESS:
@@ -42845,6 +43701,7 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_BASILISK_V2:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_BLUETOOTH:
++    case USB_DEVICE_ID_RAZER_OROCHI_V2_2026_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_BASILISK_V3:
 +    case USB_DEVICE_ID_RAZER_PRO_CLICK_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_PRO_CLICK_WIRED:
@@ -42882,6 +43739,8 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_BASILISK_MOBILE_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRELESS:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRED:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_SE_WIRED:
@@ -42936,6 +43795,7 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_OROCHI_CHROMA:
 +    case USB_DEVICE_ID_RAZER_DIAMONDBACK_CHROMA:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_2000:
++    case USB_DEVICE_ID_RAZER_DEATHADDER_2000_ALT:
 +    case USB_DEVICE_ID_RAZER_NAGA_CHROMA:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_3500:
 +    case USB_DEVICE_ID_RAZER_ABYSSUS_V2:
@@ -43019,6 +43879,7 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_BASILISK_V2:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_OROCHI_V2_BLUETOOTH:
++    case USB_DEVICE_ID_RAZER_OROCHI_V2_2026_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_BASILISK_V3:
 +    case USB_DEVICE_ID_RAZER_PRO_CLICK_RECEIVER:
 +    case USB_DEVICE_ID_RAZER_PRO_CLICK_WIRED:
@@ -43055,6 +43916,8 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_BASILISK_MOBILE_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRELESS:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRED:
++    case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRED:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRELESS:
 +    case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_SE_WIRED:
@@ -43091,6 +43954,7 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_OROCHI_CHROMA:
 +    case USB_DEVICE_ID_RAZER_DIAMONDBACK_CHROMA:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_2000:
++    case USB_DEVICE_ID_RAZER_DEATHADDER_2000_ALT:
 +    case USB_DEVICE_ID_RAZER_NAGA_CHROMA:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_3500:
 +    case USB_DEVICE_ID_RAZER_ABYSSUS_V2:
@@ -43207,6 +44071,7 @@ index 00000000..27614af9
 +
 +    case USB_DEVICE_ID_RAZER_ABYSSUS_V2:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_2000:
++    case USB_DEVICE_ID_RAZER_DEATHADDER_2000_ALT:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_3500:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_CHROMA:
 +    case USB_DEVICE_ID_RAZER_DIAMONDBACK_CHROMA:
@@ -43319,6 +44184,7 @@ index 00000000..27614af9
 +
 +    case USB_DEVICE_ID_RAZER_ABYSSUS_V2:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_2000:
++    case USB_DEVICE_ID_RAZER_DEATHADDER_2000_ALT:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_3500:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_CHROMA:
 +    case USB_DEVICE_ID_RAZER_DIAMONDBACK_CHROMA:
@@ -43775,6 +44641,7 @@ index 00000000..27614af9
 +        break;
 +
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_2000:
++    case USB_DEVICE_ID_RAZER_DEATHADDER_2000_ALT:
 +        /* Mono-color breath effect */
 +        request = razer_chroma_standard_set_led_state(VARSTORE, led_id, true);
 +        request.transaction_id.id = 0x3F;
@@ -43910,6 +44777,7 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_NAGA_EPIC_CHROMA_DOCK:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_CHROMA:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_2000:
++    case USB_DEVICE_ID_RAZER_DEATHADDER_2000_ALT:
 +    case USB_DEVICE_ID_RAZER_NAGA_HEX_V2:
 +    case USB_DEVICE_ID_RAZER_NAGA_CHROMA:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_3500:
@@ -44200,6 +45068,7 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_MAMBA_2012_WIRED:
 +    case USB_DEVICE_ID_RAZER_NAGA:
 +    case USB_DEVICE_ID_RAZER_NAGA_2012:
++    case USB_DEVICE_ID_RAZER_NAGA_2014:
 +    case USB_DEVICE_ID_RAZER_ABYSSUS:
 +    case USB_DEVICE_ID_RAZER_IMPERATOR:
 +    case USB_DEVICE_ID_RAZER_NAGA_HEX:
@@ -44211,6 +45080,7 @@ index 00000000..27614af9
 +    case USB_DEVICE_ID_RAZER_OUROBOROS:
 +    case USB_DEVICE_ID_RAZER_OROCHI_2013:
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_2000:
++    case USB_DEVICE_ID_RAZER_DEATHADDER_2000_ALT:
 +    case USB_DEVICE_ID_RAZER_NAGA_EPIC:
 +    case USB_DEVICE_ID_RAZER_NAGA_EPIC_CHROMA:
 +    case USB_DEVICE_ID_RAZER_NAGA_EPIC_CHROMA_DOCK:
@@ -44347,6 +45217,7 @@ index 00000000..27614af9
 +
 +    case USB_DEVICE_ID_RAZER_NAGA:
 +    case USB_DEVICE_ID_RAZER_NAGA_2012:
++    case USB_DEVICE_ID_RAZER_NAGA_2014:
 +    case USB_DEVICE_ID_RAZER_ABYSSUS:
 +    case USB_DEVICE_ID_RAZER_IMPERATOR:
 +    case USB_DEVICE_ID_RAZER_NAGA_HEX:
@@ -44363,6 +45234,7 @@ index 00000000..27614af9
 +        break;
 +
 +    case USB_DEVICE_ID_RAZER_DEATHADDER_2000:
++    case USB_DEVICE_ID_RAZER_DEATHADDER_2000_ALT:
 +        /* Could also be called a mono-color static effect */
 +        request = razer_chroma_standard_set_led_state(VARSTORE, led_id, true);
 +        request.transaction_id.id = 0x3F;
@@ -45401,6 +46273,9 @@ index 00000000..27614af9
 +    struct razer_mouse_device *dev = NULL;
 +    unsigned char expected_subclass = 0xFF;
 +
++    if (!hid_is_usb(hdev))
++        return -ENODEV;
++
 +    dev = kzalloc_obj(*dev);
 +
 +    if(dev == NULL) {
@@ -45970,6 +46845,7 @@ index 00000000..27614af9
 +            break;
 +
 +        case USB_DEVICE_ID_RAZER_DEATHADDER_2000:
++        case USB_DEVICE_ID_RAZER_DEATHADDER_2000_ALT:
 +            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_dpi);
 +            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_poll_rate);
 +            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_scroll_led_brightness);
@@ -46330,6 +47206,7 @@ index 00000000..27614af9
 +        case USB_DEVICE_ID_RAZER_BASILISK_X_HYPERSPEED:
 +        case USB_DEVICE_ID_RAZER_OROCHI_V2_RECEIVER:
 +        case USB_DEVICE_ID_RAZER_OROCHI_V2_BLUETOOTH:
++        case USB_DEVICE_ID_RAZER_OROCHI_V2_2026_RECEIVER:
 +        case USB_DEVICE_ID_RAZER_PRO_CLICK_RECEIVER:
 +        case USB_DEVICE_ID_RAZER_PRO_CLICK_WIRED:
 +        case USB_DEVICE_ID_RAZER_DEATHADDER_V2_X_HYPERSPEED:
@@ -46342,6 +47219,8 @@ index 00000000..27614af9
 +        case USB_DEVICE_ID_RAZER_DEATHADDER_V3_HYPERSPEED_WIRED:
 +        case USB_DEVICE_ID_RAZER_DEATHADDER_V3_HYPERSPEED_WIRELESS:
 +        case USB_DEVICE_ID_RAZER_PRO_CLICK_MINI_RECEIVER:
++        case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRED:
++        case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRELESS:
 +        case USB_DEVICE_ID_RAZER_VIPER_V3_HYPERSPEED:
 +        case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRED:
 +        case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_SE_WIRED:
@@ -47172,6 +48051,7 @@ index 00000000..27614af9
 +            break;
 +
 +        case USB_DEVICE_ID_RAZER_DEATHADDER_2000:
++        case USB_DEVICE_ID_RAZER_DEATHADDER_2000_ALT:
 +            device_remove_file(&hdev->dev, &dev_attr_dpi);
 +            device_remove_file(&hdev->dev, &dev_attr_poll_rate);
 +            device_remove_file(&hdev->dev, &dev_attr_scroll_led_brightness);
@@ -47478,6 +48358,7 @@ index 00000000..27614af9
 +        case USB_DEVICE_ID_RAZER_BASILISK_X_HYPERSPEED:
 +        case USB_DEVICE_ID_RAZER_OROCHI_V2_RECEIVER:
 +        case USB_DEVICE_ID_RAZER_OROCHI_V2_BLUETOOTH:
++        case USB_DEVICE_ID_RAZER_OROCHI_V2_2026_RECEIVER:
 +        case USB_DEVICE_ID_RAZER_PRO_CLICK_RECEIVER:
 +        case USB_DEVICE_ID_RAZER_PRO_CLICK_WIRED:
 +        case USB_DEVICE_ID_RAZER_DEATHADDER_V2_X_HYPERSPEED:
@@ -47490,6 +48371,8 @@ index 00000000..27614af9
 +        case USB_DEVICE_ID_RAZER_DEATHADDER_V3_HYPERSPEED_WIRED:
 +        case USB_DEVICE_ID_RAZER_DEATHADDER_V3_HYPERSPEED_WIRELESS:
 +        case USB_DEVICE_ID_RAZER_PRO_CLICK_MINI_RECEIVER:
++        case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRED:
++        case USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRELESS:
 +        case USB_DEVICE_ID_RAZER_VIPER_V3_HYPERSPEED:
 +        case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRED:
 +        case USB_DEVICE_ID_RAZER_VIPER_V3_PRO_SE_WIRED:
@@ -47758,6 +48641,7 @@ index 00000000..27614af9
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_DEATHADDER_V2_MINI) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_DEATHADDER_V2_X_HYPERSPEED) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_DEATHADDER_2000) },
++    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_DEATHADDER_2000_ALT) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_ATHERIS_RECEIVER) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_BASILISK_X_HYPERSPEED) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_NAGA_X) },
@@ -47769,6 +48653,7 @@ index 00000000..27614af9
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_VIPER_8K) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_OROCHI_V2_RECEIVER) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_OROCHI_V2_BLUETOOTH) },
++    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_OROCHI_V2_2026_RECEIVER) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_PRO_CLICK_RECEIVER) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_PRO_CLICK_WIRED) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_VIPER_V2_PRO_WIRED) },
@@ -47802,6 +48687,8 @@ index 00000000..27614af9
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_BASILISK_MOBILE_WIRED) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRED) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_DEATHADDER_V4_PRO_WIRELESS) },
++    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRED) },
++    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRELESS) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRED) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_VIPER_V3_PRO_WIRELESS) },
 +    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_VIPER_V3_PRO_SE_WIRED) },
@@ -47833,10 +48720,10 @@ index 00000000..27614af9
 +module_hid_driver(razer_mouse_driver);
 diff --git a/drivers/custom/razer/driver/razermouse_driver.h b/drivers/custom/razer/driver/razermouse_driver.h
 new file mode 100644
-index 00000000..e108a7c0
+index 00000000..334c3f39
 --- /dev/null
 +++ b/drivers/custom/razer/driver/razermouse_driver.h
-@@ -0,0 +1,188 @@
+@@ -0,0 +1,192 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +/*
 + * Copyright (c) 2015 Terri Cain <terri@dolphincorp.co.uk>
@@ -47881,6 +48768,7 @@ index 00000000..e108a7c0
 +#define USB_DEVICE_ID_RAZER_ABYSSUS_V2 0x005B
 +#define USB_DEVICE_ID_RAZER_DEATHADDER_ELITE 0x005C
 +#define USB_DEVICE_ID_RAZER_ABYSSUS_2000 0x005E
++#define USB_DEVICE_ID_RAZER_DEATHADDER_2000_ALT 0x005F
 +#define USB_DEVICE_ID_RAZER_LANCEHEAD_TE_WIRED 0x0060
 +#define USB_DEVICE_ID_RAZER_ATHERIS_RECEIVER 0x0062
 +#define USB_DEVICE_ID_RAZER_BASILISK 0x0064
@@ -47962,6 +48850,9 @@ index 00000000..e108a7c0
 +#define USB_DEVICE_ID_RAZER_COBRA_HYPERSPEED_WIRELESS 0x00DB
 +#define USB_DEVICE_ID_RAZER_VIPER_V3_PRO_SE_WIRED 0x00DE
 +#define USB_DEVICE_ID_RAZER_VIPER_V3_PRO_SE_WIRELESS 0x00DF
++#define USB_DEVICE_ID_RAZER_OROCHI_V2_2026_RECEIVER 0x00E0
++#define USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRED 0x00E5
++#define USB_DEVICE_ID_RAZER_VIPER_V4_PRO_WIRELESS 0x00E6
 +
 +/* Each keyboard report has 90 bytes*/
 +#define RAZER_REPORT_LEN 0x5A
@@ -48072,7 +48963,7 @@ index 00000000..a5fbb68e
 +#endif // __USB_HID_KEYS_H
 diff --git a/drivers/custom/razer/install_files/udev/99-razer.rules b/drivers/custom/razer/install_files/udev/99-razer.rules
 new file mode 100644
-index 00000000..82140bfe
+index 00000000..77abb6b4
 --- /dev/null
 +++ b/drivers/custom/razer/install_files/udev/99-razer.rules
 @@ -0,0 +1,39 @@
@@ -48083,12 +48974,12 @@ index 00000000..82140bfe
 +LABEL="razer_vendor"
 +
 +# Mice
-+ATTRS{idProduct}=="0013|0015|0016|001f|0020|0024|0025|0029|002e|002f|0032|0034|0036|0037|0038|0039|003e|003f|0040|0041|0042|0043|0044|0045|0046|0048|004c|004f|0050|0053|0054|0059|005a|005b|005c|005e|0060|0062|0064|0065|0067|006a|006b|006c|006e|006f|0070|0071|0072|0073|0077|0078|007a|007b|007c|007d|0080|0083|0084|0085|0086|0088|008a|008c|008d|008f|0090|0091|0094|0095|0096|0098|0099|009a|009c|009e|009f|00a1|00a3|00a5|00a6|00a7|00a8|00aa|00ab|00af|00b0|00b2|00b3|00b4|00b6|00b7|00b8|00b9|00be|00bf|00c0|00c1|00c2|00c3|00c4|00c5|00c7|00c8|00cb|00cc|00cd|00d0|00d1|00d3|00d4|00d6|00d7|00da|00db|00de|00df", \
++ATTRS{idProduct}=="0013|0015|0016|001f|0020|0024|0025|0029|002e|002f|0032|0034|0036|0037|0038|0039|003e|003f|0040|0041|0042|0043|0044|0045|0046|0048|004c|004f|0050|0053|0054|0059|005a|005b|005c|005e|005f|0060|0062|0064|0065|0067|006a|006b|006c|006e|006f|0070|0071|0072|0073|0077|0078|007a|007b|007c|007d|0080|0083|0084|0085|0086|0088|008a|008c|008d|008f|0090|0091|0094|0095|0096|0098|0099|009a|009c|009e|009f|00a1|00a3|00a5|00a6|00a7|00a8|00aa|00ab|00af|00b0|00b2|00b3|00b4|00b6|00b7|00b8|00b9|00be|00bf|00c0|00c1|00c2|00c3|00c4|00c5|00c7|00c8|00cb|00cc|00cd|00d0|00d1|00d3|00d4|00d6|00d7|00da|00db|00de|00df|00e0|00e5|00e6", \
 +    ATTRS{idVendor}=="1532", \
 +    ENV{ID_RAZER_CHROMA}="1", ENV{RAZER_DRIVER}="razermouse"
 +
 +# Keyboards
-+ATTRS{idProduct}=="010d|010e|010f|0111|0113|0118|011a|011b|011c|0201|0202|0203|0204|0205|0207|0208|0209|020f|0210|0211|0214|0216|0217|021a|021e|021f|0220|0221|0224|0225|0226|0227|0228|022a|022b|022c|022d|022f|0232|0233|0234|0235|0237|0239|023a|023b|023f|0240|0241|0243|0244|0245|0246|024a|024b|024c|024d|024e|0252|0253|0255|0256|0257|0258|0259|025a|025c|025d|025e|0266|0268|0269|026a|026b|026c|026d|026e|026f|0270|0271|0276|0279|027a|0282|0287|028a|028b|028c|028d|028f|0290|0292|0293|0294|0295|0296|0298|029d|029e|029f|02a0|02a1|02a2|02a3|02a5|02a6|02a7|02b0|02b6|02b8|02b9|02ba|02c5|02c6|02c7|02cd|02cf|02d5|02d7|02e0|02e1|0a24", \
++ATTRS{idProduct}=="010d|010e|010f|0111|0113|0118|011a|011b|011c|0201|0202|0203|0204|0205|0207|0208|0209|020f|0210|0211|0214|0216|0217|021a|021e|021f|0220|0221|0224|0225|0226|0227|0228|022a|022b|022c|022d|022f|0232|0233|0234|0235|0237|0239|023a|023b|023f|0240|0241|0243|0244|0245|0246|024a|024b|024c|024d|024e|0252|0253|0255|0256|0257|0258|0259|025a|025c|025d|025e|0266|0268|0269|026a|026b|026c|026d|026e|026f|0270|0271|0276|0279|027a|0282|0287|028a|028b|028c|028d|028f|0290|0292|0293|0294|0295|0296|0298|029d|029e|029f|02a0|02a1|02a2|02a3|02a5|02a6|02a7|02b0|02b6|02b8|02b9|02ba|02c5|02c6|02c7|02cd|02cf|02d2|02d4|02d5|02d7|02e0|02e1|02e3|02ea|0a24", \
 +    ATTRS{idVendor}=="1532", \
 +    ENV{ID_RAZER_CHROMA}="1", ENV{RAZER_DRIVER}="razerkbd"
 +
@@ -48098,7 +48989,7 @@ index 00000000..82140bfe
 +    ENV{ID_RAZER_CHROMA}="1", ENV{RAZER_DRIVER}="razerkraken"
 +
 +# Accessories (Speakers, Mousemats, Razer Core, etc)
-+ATTRS{idProduct}=="0068|007e|00a4|0215|0517|0518|0c00|0c01|0c02|0c04|0c05|0c06|0c08|0f07|0f08|0f09|0f0d|0f12|0f13|0f17|0f19|0f1a|0f1d|0f1f|0f20|0f21|0f26|0f2b", \
++ATTRS{idProduct}=="0068|007e|00a4|00f1|0215|0517|0518|0c00|0c01|0c02|0c04|0c05|0c06|0c08|0f07|0f08|0f09|0f0d|0f12|0f13|0f17|0f19|0f1a|0f1d|0f1f|0f20|0f21|0f26|0f28|0f2b", \
 +    ATTRS{idVendor}=="1532", \
 +    ENV{ID_RAZER_CHROMA}="1", ENV{RAZER_DRIVER}="razeraccessory"
 +
@@ -50181,7 +51072,7 @@ index 0000000..f20d984
 +MODULE_VERSION("1.0.0");
 # ----------------------------------------
 # Module: system76_io
-# Version: fc71f15
+# Version: f78f647
 # ----------------------------------------
 diff --git a/drivers/custom/system76_io/Makefile b/drivers/custom/system76_io/Makefile
 new file mode 100644
@@ -51011,10 +51902,10 @@ index 0000000..25602d3
 +ATTRIBUTE_GROUPS(io);
 diff --git a/drivers/custom/system76_io/system76-thelio-io.c b/drivers/custom/system76_io/system76-thelio-io.c
 new file mode 100644
-index 0000000..4d9c222
+index 0000000..9079814
 --- /dev/null
 +++ b/drivers/custom/system76_io/system76-thelio-io.c
-@@ -0,0 +1,424 @@
+@@ -0,0 +1,599 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + *
@@ -51035,11 +51926,13 @@ index 0000000..4d9c222
 +#include <linux/hid.h>
 +#include <linux/hwmon.h>
 +#include <linux/kernel.h>
++#include <linux/leds.h>
 +#include <linux/module.h>
 +#include <linux/mutex.h>
 +#include <linux/slab.h>
 +#include <linux/suspend.h>
 +#include <linux/types.h>
++#include <linux/version.h>
 +
 +#define BUFFER_SIZE	32
 +#define REQ_TIMEOUT	300
@@ -51050,8 +51943,18 @@ index 0000000..4d9c222
 +
 +#define CMD_FAN_GET		7
 +#define CMD_FAN_SET		8
++#define CMD_LED_GET_VALUE	11
++#define CMD_LED_SET_VALUE	12
++#define CMD_LED_INDEX_LAYER	0xF0
++#define CMD_LED_GET_MODE	15
 +#define CMD_LED_SET_MODE	16
++#define CMD_LED_SAVE		18
 +#define CMD_FAN_TACH		22
++
++struct thelio_io_led {
++	struct led_classdev cdev;
++	int index;
++};
 +
 +struct thelio_io_device {
 +	struct hid_device *hdev;
@@ -51059,6 +51962,7 @@ index 0000000..4d9c222
 +#ifdef CONFIG_PM_SLEEP
 +	struct notifier_block pm_notifier;
 +#endif
++	struct thelio_io_led leds[3];
 +	struct completion wait_input_report;
 +	struct mutex mutex; /* whenever buffer is used, lock before send_usb_cmd */
 +	u8 *buffer;
@@ -51333,6 +52237,152 @@ index 0000000..4d9c222
 +}
 +#endif
 +
++static enum led_brightness thelio_io_led_get(struct led_classdev *led)
++{
++	struct thelio_io_device *thelio_io;
++	struct thelio_io_led *data;
++	int ret;
++
++	data = container_of(led, struct thelio_io_led, cdev);
++	thelio_io = container_of(data, struct thelio_io_device, leds[data->index]);
++
++	ret = get_data(thelio_io, CMD_LED_GET_VALUE, CMD_LED_INDEX_LAYER + data->index + 1, false);
++	if (ret > 0) {
++		return (enum led_brightness)ret;
++	} else {
++		return LED_OFF;
++	}
++}
++
++static int thelio_io_led_set(struct led_classdev *led, enum led_brightness value)
++{
++	struct thelio_io_device *thelio_io;
++	struct thelio_io_led *data;
++	int ret;
++
++	data = container_of(led, struct thelio_io_led, cdev);
++	thelio_io = container_of(data, struct thelio_io_device, leds[data->index]);
++
++	mutex_lock(&thelio_io->mutex);
++	ret = send_usb_cmd(thelio_io, CMD_LED_SET_VALUE, CMD_LED_INDEX_LAYER + data->index + 1, value, 0);
++	mutex_unlock(&thelio_io->mutex);
++
++	return ret;
++}
++
++static ssize_t thelio_io_led_mode_show(
++	struct device *dev,
++	struct device_attribute *dev_attr,
++	char *buf)
++{
++	struct led_classdev *led;
++	struct thelio_io_device *thelio_io;
++	struct thelio_io_led *data;
++	int ret;
++
++	led = dev_get_drvdata(dev);
++	data = container_of(led, struct thelio_io_led, cdev);
++	thelio_io = container_of(data, struct thelio_io_device, leds[data->index]);
++
++	ret = get_data(thelio_io, CMD_LED_GET_MODE, data->index + 1, false);
++	if (ret < 0)
++		return ret;
++
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0)
++	return sysfs_emit(buf, "%d\n", ret);
++#else
++	return sprintf(buf, "%d\n", ret);
++#endif
++}
++
++// Set the keyboard LED color
++static ssize_t thelio_io_led_mode_store(
++	struct device *dev,
++	struct device_attribute *dev_attr,
++	const char *buf,
++	size_t size)
++{
++	struct led_classdev *led;
++	struct thelio_io_device *thelio_io;
++	struct thelio_io_led *data;
++	unsigned int val;
++	int ret;
++
++	led = dev_get_drvdata(dev);
++	data = container_of(led, struct thelio_io_led, cdev);
++	thelio_io = container_of(data, struct thelio_io_device, leds[data->index]);
++	ret = kstrtouint(buf, 10, &val);
++	if (ret)
++		return ret;
++	if (val > 0xFF)
++		return -EINVAL;
++
++	mutex_lock(&thelio_io->mutex);
++	ret = send_usb_cmd(thelio_io, CMD_LED_SET_MODE, data->index + 1, val, 0);
++	mutex_unlock(&thelio_io->mutex);
++
++	if (ret < 0)
++		return ret;
++
++	return size;
++}
++
++static struct device_attribute dev_attr_thelio_io_led_mode = {
++	.attr = {
++		.name = "mode",
++		.mode = 0644,
++	},
++	.show = thelio_io_led_mode_show,
++	.store = thelio_io_led_mode_store,
++};
++
++static ssize_t thelio_io_led_save_store(
++	struct device *dev,
++	struct device_attribute *dev_attr,
++	const char *buf,
++	size_t size)
++{
++	struct led_classdev *led;
++	struct thelio_io_device *thelio_io;
++	struct thelio_io_led *data;
++	unsigned int val;
++	int ret;
++
++	led = dev_get_drvdata(dev);
++	data = container_of(led, struct thelio_io_led, cdev);
++	thelio_io = container_of(data, struct thelio_io_device, leds[data->index]);
++	ret = kstrtouint(buf, 10, &val);
++	if (ret)
++		return ret;
++	if (val != 1)
++		return -EINVAL;
++
++	mutex_lock(&thelio_io->mutex);
++	ret = send_usb_cmd(thelio_io, CMD_LED_SAVE, 0, 0, 0);
++	mutex_unlock(&thelio_io->mutex);
++
++	if (ret < 0)
++		return ret;
++
++	return size;
++}
++
++static struct device_attribute dev_attr_thelio_io_led_save = {
++	.attr = {
++		.name = "save",
++		.mode = 0200,
++	},
++	.store = thelio_io_led_save_store,
++};
++
++static struct attribute *thelio_io_led_mode_attrs[] = {
++	&dev_attr_thelio_io_led_mode.attr,
++	&dev_attr_thelio_io_led_save.attr,
++	NULL,
++};
++
++ATTRIBUTE_GROUPS(thelio_io_led_mode);
++
 +static int thelio_io_probe(struct hid_device *hdev, const struct hid_device_id *id)
 +{
 +	struct thelio_io_device *thelio_io;
@@ -51366,6 +52416,22 @@ index 0000000..4d9c222
 +	hid_device_io_start(hdev);
 +
 +	if (hdev->maxcollection == 1 && hdev->collection[0].usage == 0xFF600061) {
++		thelio_io->leds[0].cdev.name = "system76_thelio_io::button_off";
++		thelio_io->leds[1].cdev.name = "system76_thelio_io::button_suspend";
++		thelio_io->leds[2].cdev.name = "system76_thelio_io::button_on";
++		for (int i = 0; i < 3; i++) {
++			thelio_io->leds[i].index = i;
++			thelio_io->leds[i].cdev.brightness_get = thelio_io_led_get;
++			thelio_io->leds[i].cdev.brightness_set_blocking = thelio_io_led_set;
++			thelio_io->leds[i].cdev.groups = thelio_io_led_mode_groups;
++			//TODO: read max brightness from device and skip registering on error
++			thelio_io->leds[i].cdev.max_brightness = 31;
++
++			ret = devm_led_classdev_register(&hdev->dev, &thelio_io->leds[i].cdev);
++			if (ret)
++				goto out_hw_close;
++		}
++
 +		thelio_io->hwmon_dev = hwmon_device_register_with_info(&hdev->dev,
 +								       "system76_thelio_io",
 +								       thelio_io,
@@ -53014,7 +54080,7 @@ index 0000000..c85654a
 +static int t150_setup_task(struct t150 *t150);
 # ----------------------------------------
 # Module: v4l2loopback
-# Version: 442d720
+# Version: 1023148
 # ----------------------------------------
 diff --git a/drivers/custom/v4l2loopback/Kbuild b/drivers/custom/v4l2loopback/Kbuild
 new file mode 100644
@@ -57397,10 +58463,10 @@ index 0000000..ba99602
 +}
 diff --git a/drivers/custom/v4l2loopback/v4l2loopback.c b/drivers/custom/v4l2loopback/v4l2loopback.c
 new file mode 100644
-index 0000000..ec2ec94
+index 0000000..044c5fa
 --- /dev/null
 +++ b/drivers/custom/v4l2loopback/v4l2loopback.c
-@@ -0,0 +1,3399 @@
+@@ -0,0 +1,3409 @@
 +/* -*- c-file-style: "linux" -*- */
 +/*
 + * v4l2loopback.c  --  video4linux2 loopback driver
@@ -57467,8 +58533,8 @@ index 0000000..ec2ec94
 +
 +#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 18, 0)
 +#define v4l2l_f_to_opener(_file, _fh) fh_to_opener(_fh)
-+#define v4l2_fh_add(fh, filp) v4l2_fh_add(fh)
-+#define v4l2_fh_del(fh, filp) v4l2_fh_del(fh)
++#define v4l2_fh_add(_fh, _file) v4l2_fh_add(_fh)
++#define v4l2_fh_del(_fh, _file) v4l2_fh_del(_fh)
 +#else
 +#define v4l2l_f_to_opener(_file, _fh) file_to_opener(_file)
 +#endif
@@ -57655,9 +58721,20 @@ index 0000000..ec2ec94
 +static DEFINE_MUTEX(v4l2loopback_ctl_mutex);
 +
 +/* frame intervals */
-+#define V4L2LOOPBACK_FRAME_INTERVAL_MAX __UINT32_MAX__
++#ifndef V4L2LOOPBACK_FRAME_INTERVAL_MAX
++#define V4L2LOOPBACK_FRAME_INTERVAL_MAX __INT32_MAX__
++#endif
++#if V4L2LOOPBACK_FRAME_INTERVAL_MAX > __INT32_MAX__
++#warning clipping V4L2LOOPBACK_FRAME_INTERVAL_MAX to __INT32_MAX__
++#undef V4L2LOOPBACK_FRAME_INTERVAL_MAX
++#define V4L2LOOPBACK_FRAME_INTERVAL_MAX __INT32_MAX__
++#endif
++#ifndef V4L2LOOPBACK_FPS_DEFAULT
 +#define V4L2LOOPBACK_FPS_DEFAULT 30
++#endif
++#ifndef V4L2LOOPBACK_FPS_MAX
 +#define V4L2LOOPBACK_FPS_MAX 1000
++#endif
 +
 +/* control IDs */
 +#define V4L2LOOPBACK_CID_BASE (V4L2_CID_USER_BASE | 0xf000)
@@ -60037,8 +61114,7 @@ index 0000000..ec2ec94
 +		free_buffers(dev);
 +	}
 +
-+	/* FIXME: set buffers to 0 */
-+	dev->image = vmalloc(image_size);
++	dev->image = vzalloc(image_size);
 +	if (dev->image == NULL) {
 +		dev->buffer_size = dev->image_size = 0;
 +		return -ENOMEM;
