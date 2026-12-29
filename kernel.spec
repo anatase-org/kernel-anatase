@@ -172,13 +172,13 @@ Summary: The Linux kernel
 %define specrpmversion 7.3.9
 %define specversion 7.3.9
 %define patchversion 7.3
-%define pkgrelease an01
+%define pkgrelease an02
 %define kversion 7
 %define tarfile_release 7.3.9
 # This is needed to do merge window version magic
 %define patchlevel 3
 # This allows pkg_release to have configurable %%{?dist} tag
-%define specrelease an01%{?buildid}%{?dist}
+%define specrelease an02%{?buildid}%{?dist}
 # This defines the kabi tarball version
 %define kabiversion 7.3.9
 
@@ -4946,7 +4946,9 @@ fi\
 #
 #
 %changelog
-* Thu Dec 17 2026 Antheas Kapenekakis <lkml@antheas.dev> [7.3.9-an01]
+* Tue Dec 29 2026 Antheas Kapenekakis <lkml@antheas.dev> [7.3.9-an02]
+- platform/x86/amd: dptc: Add ZOTAC Gaming Zone support (Antheas Kapenekakis)
+- hwmon: (zotac-zone-ec) Match the G1A1W board (Antheas Kapenekakis)
 - bump modules (Antheas Kapenekakis)
 - platform/x86/amd: dptc: Add ONEXPLAYER F1 support (Antheas Kapenekakis)
 - gpiolib: acpi: Ignore touchpad and touchscreen wakeup on GPD G1638-01 (Antheas Kapenekakis)
